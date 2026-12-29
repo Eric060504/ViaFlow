@@ -49,6 +49,8 @@ import { bitmap, download, pack } from "../../packages/project/files";
 import { Scene, raster, svg, thickness } from "../../packages/renderer/Scene";
 import { Logo } from "./main";
 import { Inspector, Assistant } from "./Panels";
+import { Junction } from "./Junction";
+import { applyPlan, removeItems, copyPlans } from "../../packages/core/signals";
 const tools = [
   ["选择与移动", "V", MousePointer2],
   ["绘制道路", "L", Route],
@@ -139,6 +141,7 @@ export default function Editor({
     index: number;
   }>();
   const [snapPanel, openSnap] = useState(false);
+  const [design, openDesign] = useState<{ id: string; timing: boolean }>();
   const choosing = tool === 1 || tool === 4 || tool === 2 || tool === 3;
   function applyPreview() {
     if (!review) return;
@@ -191,13 +194,21 @@ export default function Editor({
   }
   function remove() {
     if (!selected.length) return;
-    const targets = new Set(selected);
-    const next = { ...p, items: p.items.filter((i) => !targets.has(i)) };
-    if (selected.length > 1)
+    let next: Project;
+    try {
+      next = removeItems(p, new Set(selected.map((i) => i.id)));
+    } catch (e) {
+      say((e as Error).message);
+      return;
+    }
+    const count = p.plans.length - next.plans.length;
+    if (selected.length > 1 || count)
       preview(
         next,
         "删除 " + selected.length + " 个对象",
-        "画布显示删除后的效果",
+        count
+          ? "同时删除 " + count + " 份渠化与配时方案"
+          : "画布显示删除后的效果",
       );
     else {
       commit(next);
@@ -213,7 +224,15 @@ export default function Editor({
       locked: false,
     }));
     if (add.length) {
-      const next = { ...p, items: [...p.items, ...add] },
+      const plans = copyPlans(
+        p,
+        new Map(selected.map((i, j) => [i.id, add[j].id])),
+      );
+      const next = {
+          ...p,
+          items: [...p.items, ...add],
+          plans: [...p.plans, ...plans],
+        },
         selection = add.map((i) => i.id);
       if (add.length > 1)
         preview(
@@ -531,7 +550,7 @@ export default function Editor({
   }, [p]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.isComposing) return;
+      if (design || e.isComposing) return;
       const k = e.key.toLowerCase(),
         ctrl = e.ctrlKey || e.metaKey;
       if (review) {
@@ -647,6 +666,22 @@ export default function Editor({
   const u = 1 / scale;
   const patchRef = useRef(patch);
   patchRef.current = patch;
+  if (design)
+    return (
+      <Junction
+        project={p}
+        junction={p.items.find((i) => i.id === design.id)!}
+        timing={design.timing}
+        cancel={() => openDesign(undefined)}
+        apply={(plan, save) => {
+          const next = applyPlan(p, plan);
+          commit(next);
+          openDesign(undefined);
+          if (save) output("工程", next);
+          say("已应用路口方案 · Ctrl+Z 撤销");
+        }}
+      />
+    );
   return (
     <div
       className="studio"
@@ -1080,6 +1115,11 @@ export default function Editor({
             />
           )}
           <Inspector
+            design={(timing) => {
+              M("");
+              H(false);
+              openDesign({ id: selected[0].id, timing });
+            }}
             preview={preview}
             {...{ p, selected, panel, patch, remove, copy, commit, select }}
             close={() => P("")}

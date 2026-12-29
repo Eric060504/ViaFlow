@@ -1,3 +1,4 @@
+import { validatePlans, type Plan } from "./signals.ts";
 export type Pt = { x: number; y: number };
 export type Kind = "road" | "label" | "junction";
 export type Layer = {
@@ -40,6 +41,7 @@ export type Project = {
   muted: boolean;
   layers: Layer[];
   items: Item[];
+  plans: Plan[];
   capacity: number;
   limits: number[];
   palette: keyof typeof palettes;
@@ -60,6 +62,7 @@ export function blank(name = "未命名项目"): Project {
     muted: false,
     layers: [baseLayer()],
     items: [],
+    plans: [],
     capacity: 1800,
     limits: [0.6, 0.8, 1, 1.2],
     palette: "清晰",
@@ -146,14 +149,14 @@ export function midpoint(pts: Pt[]) {
   return pts[0];
 }
 // 0.1 caches and version 1 archives stored one implicit drawing layer.
-export function upgrade(p: Project) {
-  if (p && p.layers === undefined && Array.isArray(p.items))
-    return {
+export function upgrade(p: Project, version?: number) {
+  if (p && version !== 2 && p.layers === undefined && Array.isArray(p.items))
+    p = {
       ...p,
       layers: [baseLayer()],
       items: p.items.map((i) => ({ ...i, layerId: "default" })),
     };
-  return p;
+  return p && p.plans === undefined ? { ...p, plans: [] } : p;
 }
 export function validate(p: Project) {
   const pos = (v: unknown) =>
@@ -229,6 +232,7 @@ export function validate(p: Project) {
       bad();
     ids.add(i.id);
   }
+  validatePlans(p);
   return p;
 }
 export function migrate(raw: any, name: string) {

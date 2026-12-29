@@ -213,7 +213,7 @@ function Home({
                           open(
                             p === data
                               ? p
-                              : { ...p, id: uid(), name: p.name + " · 0.2" },
+                              : { ...p, id: uid(), name: p.name + " · 0.3" },
                           );
                         })
                         .catch(fail)
@@ -323,7 +323,7 @@ function App() {
       say("");
       change(data);
       if (data.legacy)
-        say("已导入绘图数据，原版配时保留在工程中，请用原版编辑配时");
+        say("原版配时已原样保留。可选中路口另建 0.3 方案");
     } catch (e) {
       fail(e);
     }

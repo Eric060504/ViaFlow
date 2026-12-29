@@ -73,6 +73,7 @@ export function Inspector({
   selected,
   panel,
   patch,
+  design,
   remove,
   copy,
   commit,
@@ -82,6 +83,7 @@ export function Inspector({
   panel: string;
   selected: Item[];
   patch: (v: Partial<Item>) => void;
+  design: (timing: boolean) => void;
   remove: () => void;
   copy: () => void;
   close: () => void;
@@ -244,6 +246,23 @@ export function Inspector({
                 if (e.key === "Enter") e.currentTarget.blur();
               }}
             />
+          )}
+          {selected.length === 1 && i.kind === "junction" && (
+            <>
+              <div className="row">
+                <button className="primary" onClick={() => design(false)}>
+                  路口渠化
+                </button>
+                <button className="outline" onClick={() => design(true)}>
+                  信号配时
+                </button>
+              </div>
+              <small>
+                {p.plans.some((x) => x.junctionId === i.id)
+                  ? "已应用方案 · 可继续编辑"
+                  : "从四进口示意方案开始，应用后保存"}
+              </small>
+            </>
           )}
           {selected.length === 1 && i.kind === "road" && (
             <>
