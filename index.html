@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>路绘 · ViaFlow</title>
+  </head>
+  <body style="margin: 0">
+    <script type="module" src="/apps/web/main.tsx"></script>
+    <div id="root">
+      <p style="text-align: center; margin-top: 20vh">正在打开路绘…</p>
+    </div>
+    <script>
+      if (
+        location.protocol === "file:" &&
+        document.querySelector("script[type=module][src]")
+      ) {
+        location.replace(
+          new URL(
+            /[/]dist[/]index[.]html$/i.test(location.pathname)
+              ? "../ViaFlow.html"
+              : "./ViaFlow.html",
+            location.href,
+          ),
+        );
+      }
+    </script>
+  </body>
+</html>
