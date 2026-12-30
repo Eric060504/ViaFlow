@@ -10,7 +10,14 @@ import {
   Square,
   ArrowRight,
 } from "lucide-react";
-import { strFromU8, unzipSync, zipSync } from "fflate";
+import { zipSync } from "fflate";
+import {
+  readReplay,
+  resultOf,
+  type Result,
+  type Replay as Playback,
+} from "../../packages/project/replay";
+import { Replay } from "./Replay";
 import { midpoint, path, type Project } from "../../packages/core/model";
 import {
   checkSettings,
@@ -52,7 +59,7 @@ const sample = () =>
 const local =
   location.hostname === "127.0.0.1" &&
   !!document.querySelector('meta[name="viaflow-local"]');
-const headers = { "X-ViaFlow": "0.6" };
+const headers = { "X-ViaFlow": "0.7" };
 const save = (bytes: Uint8Array, name: string) =>
   download(
     new Blob([bytes.slice()], { type: "application/zip" }),
@@ -66,11 +73,6 @@ function attempt<T>(fn: () => T) {
     return { error: message(e) };
   }
 }
-type RecordData = {
-  counts: Record<string, number>;
-  versions: Record<string, string>;
-  success: boolean;
-};
 const metrics = {
   inserted: "已发车",
   arrived: "已到达",
@@ -110,7 +112,12 @@ export function SumoWorkspace({
   const [settings, configure] = useState<Settings>(defaults),
     [confirmed, confirm] = useState(false);
   const [busy, working] = useState(false),
-    [result, finish] = useState<{ bytes: Uint8Array; report: RecordData }>();
+    [result, finish] = useState<Result>();
+  const [archive, setArchive] = useState<Result>(),
+    [playback, view] = useState<Playback>();
+  const [checking, check] = useState(false),
+    resultFile = useRef<HTMLInputElement>(null);
+  const shown = archive ?? result;
   const task = useRef(""),
     reading = useRef(0),
     zip = useRef<HTMLInputElement>(null),
@@ -161,6 +168,7 @@ export function SumoWorkspace({
             : ""
         : "");
   function reset() {
+    setArchive(undefined);
     confirm(false);
     finish(undefined);
     fail("");
@@ -230,7 +238,14 @@ export function SumoWorkspace({
   }, []);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape") {
+        if (playback) view(undefined);
+        else if (archive || checking) {
+          reading.current++;
+          setArchive(undefined);
+          fail("");
+        } else close();
+      }
       if (
         (e.ctrlKey || e.metaKey) &&
         ["p", "s", "k"].includes(e.key.toLowerCase())
@@ -266,16 +281,7 @@ export function SumoWorkspace({
             : await res.text(),
         );
       const bytes = new Uint8Array(await res.arrayBuffer());
-      const report: RecordData = JSON.parse(
-        strFromU8(
-          unzipSync(bytes, {
-            filter: (f) => f.name === "record.json" && f.originalSize < 8e6,
-          })["record.json"],
-        ),
-      );
-      if (!report.success || !report.counts?.arrived)
-        throw Error("无有效到达记录");
-      if (task.current === id) finish({ bytes, report });
+      if (task.current === id) finish(resultOf(bytes));
     } catch (e) {
       if (task.current === id) fail(message(e));
     } finally {
@@ -285,10 +291,36 @@ export function SumoWorkspace({
       }
     }
   }
-  const ready = !!(canvas ? generated?.value : source) && !problem && confirmed;
+  async function replay(file?: File) {
+    const id = ++reading.current;
+    check(true);
+    fail("");
+    try {
+      if (file && file.size > maxSize) throw Error("结果 ZIP 超过 24 MiB");
+      const next = file
+        ? resultOf(new Uint8Array(await file.arrayBuffer()))
+        : shown!;
+      if (id !== reading.current) return;
+      if (file) setArchive(next);
+      if (!next.report.replay) return;
+      const data = await readReplay(next);
+      if (id === reading.current) view(data);
+    } catch (e) {
+      if (id === reading.current) fail(message(e));
+    } finally {
+      check(false);
+    }
+  }
+  if (playback) return <Replay a={playback} back={() => view(undefined)} />;
+  const ready =
+    !checking &&
+    !archive &&
+    !!(canvas ? generated?.value : source) &&
+    !problem &&
+    confirmed;
   const info = generated?.value;
   const unit = Math.max(p.w / 950, p.h / 610);
-  const options = (key: keyof Settings, label: string) => (
+  const options = (key: "warm" | "span" | "clear" | "seed", label: string) => (
     <label>
       {label}
       <input
@@ -317,136 +349,196 @@ export function SumoWorkspace({
           <Network />
           SUMO 双向工程
         </strong>
-        <small>{local ? "本机运行模式" : "离线文件模式"}</small>
+        <div className="row">
+          <small className="sumo-mode">
+            {local ? "本机运行模式" : "离线文件模式"}
+          </small>
+          <input
+            type="file"
+            hidden
+            aria-label="回放结果"
+            accept=".zip,application/zip"
+            ref={resultFile}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void replay(file);
+              e.target.value = "";
+            }}
+          />
+          <button
+            className="outline"
+            disabled={busy || checking}
+            onClick={() => resultFile.current?.click()}
+          >
+            {checking ? "正在核验" : "打开结果包"}
+          </button>
+        </div>
       </header>
       <div className="sumo-grid">
         <section className="sumo-stage">
-          <div className="sumo-title">
-            <b>{canvas ? "道路与行驶方向" : (source?.entry ?? "工程预览")}</b>
-            <small>
-              {preview.length} 条道路{" "}
-              {info
-                ? " · " +
-                  info.nodes +
-                  " 节点 · " +
-                  info.conns.length +
-                  " 连接 · " +
-                  Object.keys(info.signals).length +
-                  " 信号"
-                : ""}
-            </small>
-          </div>
-          {preview.length ? (
-            <svg
-              className="sumo-map"
-              viewBox={[
-                -35 * unit,
-                -35 * unit,
-                p.w + 70 * unit,
-                p.h + 70 * unit,
-              ].join(" ")}
-            >
-              {preview.map((r, k) => {
-                const pts =
-                  canvas && specs[k].direction === "reverse"
-                    ? r.points.slice().reverse()
-                    : r.points;
-                const a = pts[0],
-                  b = pts.at(-1)!,
-                  m = midpoint(pts);
-                const color = focus === k ? "#dd751f" : "var(--blue)";
-                const angle =
-                  (Math.atan2(b.y - pts.at(-2)!.y, b.x - pts.at(-2)!.x) * 180) /
-                  Math.PI;
-                const arrow = (pos: typeof a, deg: number) => (
-                  <path
-                    transform={
-                      "translate(" +
-                      pos.x +
-                      " " +
-                      pos.y +
-                      ") rotate(" +
-                      deg +
-                      ") scale(" +
-                      unit +
-                      ")"
-                    }
-                    d="M-8 0L-25 -8L-22 0L-25 8Z"
-                    fill={color}
-                  />
-                );
-                return (
-                  <g key={r.id} onClick={() => select(k)}>
-                    <title>{r.name}</title>
-                    <path
-                      d={path(pts)}
-                      fill="none"
-                      stroke={color}
-                      strokeWidth={(focus === k ? 6 : 3) * unit}
-                    />
-                    {[a, b].map((v, i) => (
-                      <circle
-                        key={i}
-                        cx={v.x}
-                        cy={v.y}
-                        r={5 * unit}
-                        fill="var(--panel)"
-                        stroke={color}
-                        strokeWidth={2 * unit}
-                      />
-                    ))}
-                    {arrow(b, angle)}
-                    {canvas &&
-                      specs[k].direction === "bidirectional" &&
-                      arrow(
-                        a,
-                        (Math.atan2(a.y - pts[1].y, a.x - pts[1].x) * 180) /
-                          Math.PI,
-                      )}
-                    {preview.length < 80 && (
-                      <text
-                        x={m.x}
-                        y={m.y - 12 * unit}
-                        textAnchor="middle"
-                        fontSize={17 * unit}
-                        fill="var(--text)"
-                        stroke="var(--panel)"
-                        strokeWidth={5 * unit}
-                        paintOrder="stroke"
-                      >
-                        {canvas ? "E" + (k + 1) : source!.roads[k].id}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-          ) : (
+          {archive ? (
             <div className="sumo-empty">
-              <Network size={42} />
+              <FileArchive size={42} />
               <b>
-                {canvas
-                  ? "画布还没有可见道路"
-                  : "选择 SUMO 工程，检查道路和文件"}
+                已保存的运行结果 · 种子 {archive.report.settings.seed} · 步长{" "}
+                {archive.report.settings.step} s
               </b>
-              {canvas ? (
-                <button className="outline" onClick={close}>
-                  返回绘制
-                </button>
-              ) : (
-                <button className="primary" onClick={() => show(sample())}>
-                  试用双路段示例 <ArrowRight />
-                </button>
-              )}
+              <button
+                className="outline"
+                disabled={checking}
+                onClick={() => {
+                  setArchive(undefined);
+                  fail("");
+                }}
+              >
+                返回当前输入
+              </button>
             </div>
+          ) : (
+            <>
+              <div className="sumo-title">
+                <b>
+                  {canvas ? "道路与行驶方向" : (source?.entry ?? "工程预览")}
+                </b>
+                <small>
+                  {preview.length} 条道路{" "}
+                  {info
+                    ? " · " +
+                      info.nodes +
+                      " 节点 · " +
+                      info.conns.length +
+                      " 连接 · " +
+                      Object.keys(info.signals).length +
+                      " 信号"
+                    : ""}
+                </small>
+              </div>
+              {preview.length ? (
+                <svg
+                  className="sumo-map"
+                  viewBox={[
+                    -35 * unit,
+                    -35 * unit,
+                    p.w + 70 * unit,
+                    p.h + 70 * unit,
+                  ].join(" ")}
+                >
+                  {preview.map((r, k) => {
+                    const pts =
+                      canvas && specs[k].direction === "reverse"
+                        ? r.points.slice().reverse()
+                        : r.points;
+                    const a = pts[0],
+                      b = pts.at(-1)!,
+                      m = midpoint(pts);
+                    const color = focus === k ? "#dd751f" : "var(--blue)";
+                    const angle =
+                      (Math.atan2(b.y - pts.at(-2)!.y, b.x - pts.at(-2)!.x) *
+                        180) /
+                      Math.PI;
+                    const arrow = (pos: typeof a, deg: number) => (
+                      <path
+                        transform={
+                          "translate(" +
+                          pos.x +
+                          " " +
+                          pos.y +
+                          ") rotate(" +
+                          deg +
+                          ") scale(" +
+                          unit +
+                          ")"
+                        }
+                        d="M-8 0L-25 -8L-22 0L-25 8Z"
+                        fill={color}
+                      />
+                    );
+                    return (
+                      <g key={r.id} onClick={() => select(k)}>
+                        <title>{r.name}</title>
+                        <path
+                          d={path(pts)}
+                          fill="none"
+                          stroke={color}
+                          strokeWidth={(focus === k ? 6 : 3) * unit}
+                        />
+                        {[a, b].map((v, i) => (
+                          <circle
+                            key={i}
+                            cx={v.x}
+                            cy={v.y}
+                            r={5 * unit}
+                            fill="var(--panel)"
+                            stroke={color}
+                            strokeWidth={2 * unit}
+                          />
+                        ))}
+                        {arrow(b, angle)}
+                        {canvas &&
+                          specs[k].direction === "bidirectional" &&
+                          arrow(
+                            a,
+                            (Math.atan2(a.y - pts[1].y, a.x - pts[1].x) * 180) /
+                              Math.PI,
+                          )}
+                        {preview.length < 80 && (
+                          <text
+                            x={m.x}
+                            y={m.y - 12 * unit}
+                            textAnchor="middle"
+                            fontSize={17 * unit}
+                            fill="var(--text)"
+                            stroke="var(--panel)"
+                            strokeWidth={5 * unit}
+                            paintOrder="stroke"
+                          >
+                            {canvas ? "E" + (k + 1) : source!.roads[k].id}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+              ) : (
+                <div className="sumo-empty">
+                  <Network size={42} />
+                  <b>
+                    {canvas
+                      ? "画布还没有可见道路"
+                      : "选择 SUMO 工程，检查道路和文件"}
+                  </b>
+                  {canvas ? (
+                    <button className="outline" onClick={close}>
+                      返回绘制
+                    </button>
+                  ) : (
+                    <button className="primary" onClick={() => show(sample())}>
+                      试用双路段示例 <ArrowRight />
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
           )}
-          {result ? (
+          {shown ? (
             <div className="sumo-record">
               <div className="sumo-title">
-                <b>基准完成 · {result.report.versions.sumo}</b>
+                <b>基准完成 · {shown.report.versions.sumo}</b>
+                {shown.report.replay ? (
+                  <button
+                    className="outline"
+                    disabled={checking}
+                    onClick={() => void replay()}
+                  >
+                    <Play />
+                    二维回放
+                  </button>
+                ) : (
+                  <small>没有轨迹，请开启回放采集后重新运行</small>
+                )}
                 <button
                   className="primary"
-                  onClick={() => save(result.bytes, "ViaFlow-result")}
+                  onClick={() => save(shown.bytes, "ViaFlow-result")}
                 >
                   <Download />
                   完整工程与记录
@@ -456,7 +548,7 @@ export function SumoWorkspace({
                 {Object.entries(metrics).map(([k, v]) => (
                   <div key={k}>
                     <small>{v}</small>
-                    <b>{result.report.counts[k]}</b>
+                    <b>{shown.report.counts[k]}</b>
                   </div>
                 ))}
               </div>
@@ -470,7 +562,7 @@ export function SumoWorkspace({
           )}
         </section>
         <aside>
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy || checking || !!archive}>
             <div className="sumo-switch">
               {["导入工程", "从画布生成"].map((title, k) => (
                 <button
@@ -697,6 +789,19 @@ export function SumoWorkspace({
                   </select>
                 </label>
               </div>
+              <label>
+                回放采集
+                <select
+                  value={settings.replay === false ? "off" : "on"}
+                  onChange={(e) => {
+                    reset();
+                    configure({ ...settings, replay: e.target.value === "on" });
+                  }}
+                >
+                  <option value="on">逐步记录车辆和信号 · 适合小型工程</option>
+                  <option value="off">仅基准统计 · 不采集回放</option>
+                </select>
+              </label>
               {problem ? (
                 <p role="alert">{problem}</p>
               ) : (

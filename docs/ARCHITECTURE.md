@@ -36,3 +36,9 @@ Assistant 默认运行本地命令。ModelDialog 独立管理授权、取消、�
 SumoWorkspace 隔离预览、任务与结果。packages/project/sumo.ts 读取 ZIP 与 XML 并转绘，packages/core/sumo.ts 校验标定、拓扑、车道连接、相位和发车路径。Editor 在添加图层时提交一次历史。运行参数和结果不进缓存。构建时打包示例与脚本源码，离线文件不自动启动进程。
 
 viaflow_sumo.py 提供 CLI 与可选的同源本机页面。HTTP 检查回环 Host、Origin 和专用请求头，按 UUID 取消。浏览器卸载工作区时请求中断并忽略迟到响应。只执行固定工具与参数，输入按允许的 XML 类型重建到独立目录，不直接解压用户路径或执行源配置。服务完成后清理目录，命令行保留目录。该进程以当前用户运行，未做操作系统级沙箱，请仅运行可信的本地工程。
+
+## 0.7 二维回放
+
+Python 在原基准命令中按需加入 FCD 与 SaveTLSStates 记录器，仍只用标准库。packages/project/replay.ts 先读结果汇总，进入回放时再检查任务、运行输入与采集文件哈希，解析运行路网与时间戳，建立车道和受控连接映射。哈希协助发现文件混用或损坏，不能证明来源可信。packages/core/replay.ts 计算瞬时指标、时间窗和配对资格。
+
+SumoWorkspace 保留输入草稿及刚完成的结果。Replay 用一个帧索引驱动两个 ReplayMap 与曲线，离开时停止动画帧回调并释放尺寸观察器。帧数据只在回放期间留在内存。浏览器在主线程解压、解析 XML 和渲染 SVG，适用于小型工程，未实现分块流式回放。

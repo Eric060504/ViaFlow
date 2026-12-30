@@ -49,7 +49,7 @@ export function resolveFile(entry: string, value: string) {
 }
 const decode = (bytes: Uint8Array) =>
   new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-function readXml(data: Uint8Array, tag: string) {
+export function readXml(data: Uint8Array, tag: string) {
   const text = decode(data);
   if (/<!(DOCTYPE|ENTITY)/i.test(text)) throw Error("禁止外部声明");
   const root = new DOMParser().parseFromString(
@@ -60,7 +60,7 @@ function readXml(data: Uint8Array, tag: string) {
     throw Error("无效的 " + tag + " XML");
   return root;
 }
-const attr = (e: Element, k: string) => {
+export const attr = (e: Element, k: string) => {
   const v = e.getAttribute(k);
   if (!v) throw Error(e.tagName + " 缺少 " + k);
   return v;

@@ -333,6 +333,27 @@ def run(payload, work, cancel):
             if p.suffix in (".xml", ".sumocfg")
         }
         record["outputs"] = ["summary.xml", "trips.xml", "stats.xml", "run.log"]
+        capture = []
+        if job.get("replay", True):
+            capture = [
+                "--fcd-output",
+                "fcd.xml",
+                "--fcd-output.attributes",
+                "id,x,y,speed,angle,lane",
+            ]
+            record["outputs"].append("fcd.xml")
+            if any("tl" in c.attrib for c in net.findall("connection")):
+                # Keep the recorder out of the reusable scenario and input allowlist.
+                recorder = ET.Element("additional")
+                ET.SubElement(
+                    recorder, "timedEvent", type="SaveTLSStates", dest="tls.xml"
+                )
+                save_xml(recorder, work / "capture.add.xml")
+                extra = [f"extra{i}.xml" for i in range(len(additions))]
+                capture.extend(
+                    ["--additional-files", ",".join([*extra, "capture.add.xml"])]
+                )
+                record["outputs"].extend(["capture.add.xml", "tls.xml"])
         execute(
             "sumo",
             [
@@ -349,6 +370,7 @@ def run(payload, work, cancel):
                 "trips.xml",
                 "--statistic-output",
                 "stats.xml",
+                *capture,
             ],
         )
         require(not cancel.is_set(), "已取消运行")
@@ -372,6 +394,19 @@ def run(payload, work, cancel):
                 warm <= float(v.get("arrival")) < warm + span for v in trips
             ),
         )
+        if capture:
+            (work / "run.json").write_bytes(inputs["run.json"])
+            record["outputs"].append("run.json")
+            record["replay"] = dict(
+                version=1,
+                interval=step,
+                frames=round(end / step),
+                sha256={
+                    name: digest((work / name).read_bytes())
+                    for name in ("fcd.xml", "tls.xml")
+                    if name in record["outputs"]
+                },
+            )
         record["success"] = True
         return record
     except BaseException as e:
@@ -404,7 +439,7 @@ class Local(BaseHTTPRequestHandler):
             Path(__file__)
             .with_name("ViaFlow.html")
             .read_bytes()
-            .replace(b"<head>", b'<head><meta name="viaflow-local" content="0.6">', 1),
+            .replace(b"<head>", b'<head><meta name="viaflow-local" content="0.7">', 1),
             "text/html; charset=utf-8",
         )
 
@@ -414,7 +449,7 @@ class Local(BaseHTTPRequestHandler):
             not match
             or self.headers.get("Host") != self.server.host
             or self.headers.get("Origin") != "http://" + self.server.host
-            or self.headers.get("X-ViaFlow") != "0.6"
+            or self.headers.get("X-ViaFlow") != "0.7"
         ):
             self.send_error(403)
             return

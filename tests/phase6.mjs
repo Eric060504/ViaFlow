@@ -133,6 +133,11 @@ try {
     ),
   );
   await shot("result");
+  await click("二维回放");
+  await $(".rp-A").waitFor();
+  await click("播放");
+  await click("工程");
+  await $(".sumo-record").waitFor();
   assert(
     await $(".sumo-switch").evaluate((e) => {
       const tabs = e.getBoundingClientRect();

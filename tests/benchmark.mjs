@@ -7,6 +7,7 @@ import { blank, item } from "../packages/core/model.ts";
 import { template } from "../packages/core/signals.ts";
 import { generate, defaults, roadDefaults } from "../packages/core/sumo.ts";
 import { zipText } from "../packages/project/sumo.ts";
+import { pack } from "../packages/project/files.ts";
 
 const dir = "dist/benchmark";
 mkdirSync(dir, { recursive: true });
@@ -53,6 +54,20 @@ function execute(name, job, fail, env = process.env) {
   assert(record.counts.arrived > 0);
   for (const path of record.outputs)
     assert(readFileSync(folder + "/" + path).length);
+  const output = Object.fromEntries(
+    readdirSync(folder).map((n) => [n, readFileSync(folder + "/" + n)]),
+  );
+  writeFileSync(dir + "/" + name + "-result.zip", zipSync(output));
+  if (record.replay) {
+    const { frames, interval, sha256 } = record.replay;
+    const hashes = hash(output);
+    for (const [n, v] of Object.entries(sha256)) assert.equal(hashes[n], v);
+    const steps = Array.from(
+      output["fcd.xml"].toString().matchAll(/<timestep time="([^"]+)"/g),
+    );
+    assert.equal(steps.length, frames);
+    steps.forEach((m, i) => assert(Math.abs(+m[1] - i * interval) < 1e-6));
+  }
   console.log(name, record.versions, record.counts, folder);
   return { folder, record };
 }
@@ -93,13 +108,45 @@ const arms = [
 const plan = template(j.id);
 plan.arms.forEach((a, k) => (a.roadId = arms[k].id));
 const p = { ...blank(), items: [...arms, j], plans: [plan] };
-const build = () =>
+const build = (clear = 180) =>
   generate(p, 1, roadDefaults(p), "10 E1 E3r\n10 E4 E2r", {
     ...defaults,
-    clear: 180,
+    clear,
   });
 const input = build();
 const result = execute("signal", zipText(input.files));
+writeFileSync(dir + "/signal.viaflow", pack(p));
+const repeat = execute("repeat", zipText(input.files));
+const samples = (r, n) =>
+  readFileSync(r.folder + "/" + n, "utf8")
+    .split("-->")
+    .at(-1);
+for (const name of ["fcd.xml", "tls.xml"])
+  assert.equal(samples(result, name), samples(repeat, name));
+const signalAt = (r, i) =>
+  Array.from(
+    samples(r, "tls.xml").matchAll(
+      /<tlsState time="([^"]+)" [^>]*state="([^"]+)"/g,
+    ),
+  )[i].slice(1);
+assert.deepEqual(signalAt(result, 27), ["27.00", "GGrrrrGGrrrr"]);
+assert.deepEqual(signalAt(result, 28), ["28.00", "yyrrrryyrrrr"]);
+assert.deepEqual(signalAt(result, 31), ["31.00", "rrrrrrrrrrrr"]);
+plan.phases[0].green = 38;
+const variant = execute("variant", zipText(build().files));
+assert.deepEqual(signalAt(variant, 28), ["28.00", "GGrrrrGGrrrr"]);
+assert.equal(
+  variant.record.runtimeSHA256["routes0.xml"],
+  result.record.runtimeSHA256["routes0.xml"],
+);
+assert.equal(
+  samples(result, "road.net.xml").replace('duration="28"', 'duration="38"'),
+  samples(variant, "road.net.xml"),
+);
+plan.phases[0].green = 400;
+const teleport = execute("teleport", zipText(build(500).files));
+assert(teleport.record.counts.teleports > 0);
+plan.phases[0].green = 28;
 assert.equal(result.record.counts.arrived, 24);
 const order = Object.values(result.record.linkIndex)[0];
 assert.equal(order.length, 12);
@@ -185,5 +232,10 @@ assert(
 );
 const short = execute("short", job({}, { span: 55, clear: 0, step: 0.5 }));
 assert(short.record.counts.unfinished > 0);
+execute("tail", job({}, { span: 55, clear: 10, step: 0.5 }));
+execute("warm", job({}, { warm: 10, span: 45, clear: 5, step: 0.2 }));
+const plain = execute("plain", job({}, { replay: false }));
+assert.equal(plain.record.replay, undefined);
+assert.deepEqual(plain.record.counts, record.counts);
 assert.deepEqual(hash(files()), before);
 console.log("SUMO benchmark passed");

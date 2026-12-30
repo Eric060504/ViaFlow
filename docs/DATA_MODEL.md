@@ -42,3 +42,9 @@ manifest.version 为 3。工程增加 plans 数组，旧 ZIP 与本机记录缺�
 manifest 保持 v3，可选 project.sumo。未导入的工程无需新增字段。entry 为包内入口，archive 为所选 ZIP 的 Base64，目录导入时先压缩，meters 是每画布像素的米数。links 中 itemId 引用绘图道路，edge 为原始 SUMO ID，speed 为首车道 km/h。两个 ID 在映射中各自唯一。删除道路解除对应映射，复制物没有原件身份，原包始终不随画布变化。
 
 任务参数、过程与结果独立于 .viaflow。生成任务 run.json 中 edges 按 itemId 追溯绘图对象，正反向可对应同一对象。signals 按节点记录车道对与放行流向，record.json 的 linkIndex 数组按真实灯位顺序列出车道对。时间窗按预热、评价、清空排序。具体单位和转换边界见 [SUMO](SUMO.md)。
+
+## 0.7 回放结果
+
+项目仍为 manifest v3。运行任务可选 replay，缺省开启，false 仅保留基准输出。采集结果包保留原 run.json，record.json 新增独立的 replay 对象。version 为 1，interval 是步长（秒），frames 为总步数，sha256 包含 fcd.xml 和存在时的 tls.xml。结果文件清单见 outputs。没有 replay 的历史记录走汇总路径，不推算位置。
+
+按 time / interval 校验每步序号。车辆用 lane 完整 ID 关联运行路网。受控连接由 from、fromLane、tl、linkIndex 查回进口和灯态，拒绝未知车道、重复帧、缺帧或灯位数失配。生成任务依据 edges 保留 itemId，导入任务直接用原 edge。实际渲染只读运行快照，不把另一工程的 ID 解释为当前画布对象。轨迹、图表、对照和播放器状态不随画布保存。

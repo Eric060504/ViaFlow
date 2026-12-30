@@ -1,0 +1,228 @@
+.replay {
+  --a: var(--blue);
+  --b: #0b9784;
+  font-variant-numeric: tabular-nums;
+}
+.rp-body,
+.rp-map,
+.rp-dock {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.rp-body {
+  padding: 12px 20px 16px;
+  gap: 12px;
+  flex: 1;
+}
+.rp-options,
+.rp-readout,
+.rp-controls,
+.rp-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.rp-options select {
+  max-width: 180px;
+  background: var(--panel);
+}
+.rp-options small,
+.rp-heading small,
+.rp-readout small {
+  margin-left: auto;
+}
+.rp-options details {
+  border: none;
+  padding: 0;
+  position: relative;
+}
+.rp-options details div {
+  position: absolute;
+  right: 0;
+  top: 28px;
+  width: min(340px, 85vw);
+  padding: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  z-index: 2;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.rp-maps {
+  display: flex;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+.rp-map,
+.rp-dock {
+  position: relative;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.rp-map {
+  flex: 1;
+  background:
+    radial-gradient(var(--line) 0.9px, transparent 1px) center/22px 22px,
+    var(--panel);
+}
+.rp-heading {
+  padding: 10px 15px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.rp-heading b {
+  background: var(--accent);
+  border-radius: 7px;
+  color: white;
+  width: 25px;
+  line-height: 25px;
+  text-align: center;
+}
+.rp-heading strong {
+  font-size: 16px;
+  max-width: 65%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-A {
+  --accent: #2463e9;
+}
+.rp-B {
+  --accent: var(--b);
+}
+.rp-network {
+  width: 100%;
+  height: 0;
+  flex: 1;
+  min-height: 0;
+}
+.rp-states {
+  position: absolute;
+  bottom: 6px;
+  left: 10px;
+  max-width: 95%;
+  overflow: auto;
+  white-space: nowrap;
+  background: var(--panel);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.rp-states code {
+  font-size: 12px;
+  margin-right: 12px;
+}
+.rp-end {
+  position: absolute;
+  inset: 46px 0 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+}
+.rp-dock {
+  padding: 12px 18px;
+  flex: none;
+}
+.rp-readout {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.rp-chart {
+  display: flex;
+  gap: 12px;
+  margin: 9px 0 5px;
+}
+.rp-chart small {
+  display: flex;
+  align-items: center;
+  line-height: 31px;
+  text-align: right;
+}
+.rp-chart div {
+  flex: 1;
+  min-width: 0;
+}
+.rp-chart svg {
+  display: block;
+  width: 100%;
+  height: 58px;
+  cursor: crosshair;
+  background: var(--page);
+}
+.rp-chart input {
+  display: block;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  height: 16px;
+  padding: 0;
+  cursor: pointer;
+}
+.rp-controls {
+  justify-content: center;
+  gap: 6px;
+}
+.rp-controls output {
+  margin: 0 10px;
+  font-weight: 600;
+}
+.rp-controls select {
+  padding: 5px;
+}
+@media (max-width: 900px), (max-height: 580px) {
+  .sumo.replay {
+    display: block;
+    overflow: auto;
+  }
+  .rp-maps {
+    flex-direction: column;
+  }
+  .rp-body {
+    padding: 10px;
+    gap: 8px;
+  }
+  .rp-map {
+    flex: none;
+    height: 44vh;
+    min-height: 302px;
+  }
+  .rp-readout small,
+  .rp-options small {
+    margin-left: 0;
+  }
+  .rp-options details {
+    margin-left: auto;
+  }
+  .rp-options,
+  .rp-readout,
+  .rp-controls {
+    gap: 5px;
+  }
+  .rp-controls output {
+    margin: 0;
+  }
+  .rp-dock {
+    padding: 10px;
+  }
+  .rp-controls button {
+    padding: 6px;
+  }
+  .rp-options select {
+    max-width: 43%;
+  }
+  .replay header {
+    gap: 2px;
+  }
+  .replay header button {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .replay header button svg {
+    width: 15px;
+  }
+}

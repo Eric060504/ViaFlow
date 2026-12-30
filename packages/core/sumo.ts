@@ -42,6 +42,7 @@ export function validateSource(p: Project) {
     throw Error("SUMO 原件或道路映射无效");
 }
 export type Settings = {
+  replay?: boolean;
   seed: number;
   warm: number;
   span: number;

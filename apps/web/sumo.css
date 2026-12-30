@@ -252,6 +252,9 @@
   box-shadow: 0 -1px var(--line);
 }
 @media (max-width: 800px) {
+  .sumo-mode {
+    display: none;
+  }
   .sumo {
     overflow: auto;
     display: block;
