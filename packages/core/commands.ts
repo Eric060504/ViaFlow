@@ -1,3 +1,4 @@
+import { localPlan } from "./intent.ts";
 import { editable, editBatch } from "./drawing.ts";
 import { labels, ratio, type Project } from "./model.ts";
 
@@ -146,6 +147,11 @@ export function modelTool(
   assertScope(text, permission.scope);
   recordOnly(data, ["op", "value", "scope"]);
   if (data.op === "volume" || data.op === "width") {
+    if (
+      /[%％]|提高|增加|减少|降低|翻倍|其他|其余|，|然后|并且/.test(text) ||
+      p.items.some((i) => i.name && text.includes(i.name))
+    )
+      throw Error("请返回路绘助手处理按名称、相对值或多步修改");
     const numbers = text.match(/-?\d+(?:\.\d+)?/g);
     if (numbers?.length !== 1 || Number(numbers[0]) !== data.value)
       throw Error("请在指令中明确填写唯一数值，模型不能推测数值");
@@ -153,38 +159,30 @@ export function modelTool(
   return tool(p, selection, permission, data);
 }
 export function command(p: Project, text: string, selection: string[]) {
-  const selected = /选中|已选|所选|选区/.test(text);
-  const all = !selected && /全部|所有|全图|整张/.test(text);
-  const search = /缺|未填|没.*填|空白/.test(text);
-  const scope =
-    all || (search && !selected && !selection.length) ? "all" : "selected";
-  const numbers = text.match(/-?\d+(?:\.\d+)?/g) || [];
-  const n = numbers.length === 1 ? Number(numbers[0]) : NaN;
-  function run(op: string, scope: Scope, value?: number | string) {
-    assertScope(text, scope);
-    return tool(p, selection, grant(p, selection, scope), {
-      op,
-      scope,
-      ...(value === undefined ? {} : { value }),
-    });
-  }
-  if (search) return run(/交通量/.test(text) ? "missing" : "incomplete", scope);
-  if (/导出.*(图片|图|PNG)/i.test(text)) {
-    assertScope(text, "view");
+  // Backward-compatible single-command API. Multi-step edits belong to the task engine.
+  if (/^导出(?:高清)?(?:图片|图|PNG)$/i.test(text.trim()))
     return { export: true, message: "正在准备 PNG" };
-  }
-  if (/透明/.test(text))
-    return run("opacity", "view", /不透明/.test(text) ? n : 100 - n);
-  if (/论文|美化/.test(text)) return run("paper", "view");
-  const label = /饱和|v\/c/i.test(text)
-    ? "V/C"
-    : /名称/.test(text)
-      ? "名称"
-      : /交通量/.test(text)
-        ? "交通量"
-        : null;
-  if (label && /显示|标注/.test(text)) return run("label", "view", label);
-  if (/宽|交通量/.test(text))
-    return run(/宽/.test(text) ? "width" : "volume", scope, n);
-  throw Error("未识别指令，请选择下方示例");
+  const steps = localPlan(p, text);
+  const s = steps[0];
+  if (steps.length !== 1 || s.mode)
+    throw Error("请使用路绘助手处理复合或相对修改");
+  const search =
+    s.op === "find" && ["missing", "incomplete"].includes(s.target || "");
+  const scope: Scope = search
+    ? selection.length
+      ? "selected"
+      : "all"
+    : ["display", "opacity", "paper"].includes(s.op)
+      ? "view"
+      : s.target === "all"
+        ? "all"
+        : "selected";
+  if (!search && s.target && s.target !== "all" && s.target !== "selected")
+    throw Error("请使用路绘助手定位对象");
+  assertScope(text, scope);
+  return tool(p, selection, grant(p, selection, scope), {
+    scope,
+    op: search ? s.target : s.op === "display" ? "label" : s.op,
+    ...(s.value === undefined ? {} : { value: s.value }),
+  });
 }

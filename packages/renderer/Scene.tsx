@@ -102,6 +102,20 @@ export const Scene = memo(function Scene({
       {groups.map(({ layer, items }) => {
         const show = items.filter((i) => !i.hidden),
           roads = show.filter((i) => i.kind === "road");
+        const signals = new Set(
+          show
+            .filter((i) => i.kind === "junction")
+            .map((i) => i.points[0].x + "," + i.points[0].y),
+        );
+        // Move a road caption off a signal at its midpoint without changing road geometry.
+        function anchor(i: Item) {
+          const at = midpoint(i.points);
+          if (i.kind !== "road" || !signals.has(at.x + "," + at.y)) return at;
+          const j = i.points.findIndex((q) => q.x === at.x && q.y === at.y);
+          if (j < 1) return at;
+          const a = i.points[j - 1];
+          return { x: (a.x + at.x) / 2, y: (a.y + at.y) / 2 };
+        }
         return (
           <g key={layer.id}>
             {["border", "line"].map((pass) => (
@@ -127,7 +141,7 @@ export const Scene = memo(function Scene({
               <Direction key={i.id} i={i} p={p} />
             ))}
             {show.map((i) => {
-              const { x, y } = midpoint(i.points),
+              const { x, y } = anchor(i),
                 r = ratio(i, p),
                 isRoad = i.kind === "road";
               const txt = !isRoad

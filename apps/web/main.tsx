@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Plus,
+  ArrowUp,
+  Sparkles,
   FolderOpen,
   ImagePlus,
   Settings2,
@@ -117,18 +119,36 @@ function Network() {
 }
 const samples = [0, 1, 2].map(example);
 function Home({
+  start,
   open,
   file,
   setTheme,
   theme,
   fail,
 }: {
+  start: (p: Project, task: string) => void;
   open: (p: Project) => void;
   file: (images?: boolean) => void;
   setTheme: (v: string) => void;
   theme: string;
   fail: (e: unknown) => void;
 }) {
+  const [request, type] = useState(""),
+    [attachment, attach] = useState<File>();
+  const upload = useRef<HTMLInputElement>(null);
+  async function begin(task = request) {
+    try {
+      const p = attachment
+        ? {
+            ...blank(attachment.name.replace(/\.[^.]+$/, "")),
+            ...(await bitmap(attachment)),
+          }
+        : blank();
+      start(p, task.trim() || "识别底图中的道路与路口");
+    } catch (e) {
+      fail(e);
+    }
+  }
   const [list, set] = useState<Recent[]>([]),
     [settings, toggle] = useState(false),
     [all, expand] = useState(false);
@@ -170,22 +190,104 @@ function Home({
       <section className="hero">
         <Network />
         <div className="intro">
-          <h1>开始一张新的交通图</h1>
-          <div className="row">
-            <button className="primary" onClick={() => open(blank())}>
+          <h1>今天想画什么交通图？</h1>
+          <form
+            className="launch-agent"
+            onSubmit={(e) => {
+              e.preventDefault();
+              begin();
+            }}
+            onDrop={(e) => {
+              const f = e.dataTransfer.files[0];
+              if (f?.type.startsWith("image/")) {
+                e.preventDefault();
+                e.stopPropagation();
+                attach(f);
+              }
+            }}
+          >
+            <textarea
+              aria-label="描述绘图需求"
+              value={request}
+              maxLength={2000}
+              onChange={(e) => type(e.target.value)}
+              placeholder="例如，画一个三横四纵的路网，再应用论文风格…"
+              onPaste={(e) => {
+                const f = e.clipboardData.files[0];
+                if (f?.type.startsWith("image/")) {
+                  e.preventDefault();
+                  attach(f);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  if (request.trim() || attachment) begin();
+                }
+              }}
+            />
+            <div>
+              <input
+                ref={upload}
+                hidden
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  attach(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  attachment ? attach(undefined) : upload.current?.click()
+                }
+              >
+                {attachment ? <X /> : <ImagePlus />}
+                <span>{attachment?.name || "添加底图"}</span>
+              </button>
+              <small>
+                <Sparkles /> 本机优先 · 联网前确认
+              </small>
+              <button
+                type="submit"
+                aria-label="开始绘图"
+                className="agent-send"
+                disabled={!request.trim() && !attachment}
+              >
+                <ArrowUp />
+              </button>
+            </div>
+          </form>
+          <div className="starters">
+            {[
+              "画一个三横四纵的路网",
+              "新建十字路口",
+              "绘制二横二纵，应用论文风格",
+            ].map((t) => (
+              <button key={t} onClick={() => (attachment ? type(t) : begin(t))}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <div className="home-actions">
+            <button onClick={() => open(blank())}>
               <Plus />
               新建项目
             </button>
-            <button className="outline" onClick={() => file()}>
+            <button onClick={() => file()}>
               <FolderOpen />
               打开项目
             </button>
+            <button onClick={() => file(true)}>
+              <ImagePlus />
+              导入底图
+            </button>
           </div>
-          <button className="import" onClick={() => file(true)}>
-            <ImagePlus />
-            导入底图
-          </button>
-          <span className="tip">或将图片、工程拖到这里</span>
         </div>
       </section>
       <section className="shelf">
@@ -213,7 +315,7 @@ function Home({
                           open(
                             p === data
                               ? p
-                              : { ...p, id: uid(), name: p.name + " · 0.8" },
+                              : { ...p, id: uid(), name: p.name + " · 0.9.1" },
                           );
                         })
                         .catch(fail)
@@ -287,6 +389,7 @@ function Home({
 }
 let pending = Promise.resolve();
 function App() {
+  const [start, launch] = useState<{ id: string; text: string }>();
   const [p, change] = useState<Project | null>(null),
     [theme, set] = useState(localStorage.getItem("theme") || "auto"),
     [notice, say] = useState(""),
@@ -322,8 +425,7 @@ function App() {
         await loadImage(data.image);
       say("");
       change(data);
-      if (data.legacy)
-        say("原版配时已原样保留。可选中路口另建配时方案");
+      if (data.legacy) say("原版配时已原样保留。可选中路口另建配时方案");
     } catch (e) {
       fail(e);
     }
@@ -348,7 +450,8 @@ function App() {
       className="app"
       onDragOver={(e) => {
         e.preventDefault();
-        hover(true);
+        if (!(e.target as Element).closest(".launch-agent,.agent-panel"))
+          hover(true);
       }}
       onDragLeave={(e) => {
         if (!e.relatedTarget) hover(false);
@@ -383,10 +486,12 @@ function App() {
         <Editor
           key={p.id}
           initial={p}
+          initialTask={start?.id === p.id ? start.text : undefined}
           update={change}
           home={() => {
             say("");
             change(null);
+            launch(undefined);
           }}
           persist={persist}
           say={say}
@@ -395,6 +500,10 @@ function App() {
         />
       ) : (
         <Home
+          start={(data, text) => {
+            launch({ id: data.id, text });
+            change(data);
+          }}
           open={change}
           fail={fail}
           file={file}

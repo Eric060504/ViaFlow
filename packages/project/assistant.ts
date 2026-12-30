@@ -20,7 +20,7 @@ export const defaults = {
     api: "openai",
     endpoint: "https://api.deepseek.com/chat/completions",
     model: "deepseek-flash",
-    vision: false,
+    vision: true,
   },
   custom: { api: "openai", endpoint: "", model: "", vision: false },
   ollama: {
@@ -30,12 +30,18 @@ export const defaults = {
     vision: false,
   },
 } satisfies Record<string, Profile>;
+export const freeVision: Profile = {
+  ...defaults.free,
+  model: "particle-ai/particle-1:free",
+  vision: true,
+};
 export type Slot = keyof typeof defaults;
 export function sameModel(a: Profile, b: Profile) {
   return a.api === b.api && a.endpoint === b.endpoint && a.model === b.model;
 }
 export type Payload =
-  { text: string; scope: Scope } | { png: string; area: Area };
+  | { text: string; scope: Scope }
+  | { png: string; area: Area; instruction?: string };
 export function destination(profile: Profile) {
   let url: URL;
   try {
@@ -116,7 +122,7 @@ export function body(profile: Profile, input: Payload) {
       (input.scope === "view"
         ? '{"scope":"view","op":"label","value":"V/C"}'
         : `{"scope":"${input.scope}","op":"width","value":8}`);
-  const content = image ? "识别此图" : input.text;
+  const content = image ? input.instruction?.trim() || "识别此图" : input.text;
   const user = !image
     ? { content }
     : ollama
@@ -133,6 +139,9 @@ export function body(profile: Profile, input: Payload) {
     ...(sameModel(profile, defaults.free)
       ? { reasoning: { enabled: false }, max_tokens: 256 }
       : {}),
+    ...(sameModel(profile, freeVision)
+      ? { reasoning: { enabled: false }, max_tokens: 3500 }
+      : {}),
     ...(sameModel(profile, defaults.deepseek)
       ? {
           thinking: { type: "disabled" },
@@ -145,6 +154,11 @@ export function body(profile: Profile, input: Payload) {
       { role: "user", ...user },
     ],
   };
+}
+export function structured(content: string) {
+  const clean = content.trim();
+  const fence = clean.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return JSON.parse(fence ? fence[1] : clean);
 }
 async function readLimited(r: Response) {
   const reader = r.body?.getReader();
@@ -171,10 +185,37 @@ export async function request(
   signal: AbortSignal,
   timeout = 30000,
 ): Promise<unknown> {
+  const { message: msg } = await exchange(
+    profile,
+    body(profile, input),
+    key,
+    signal,
+    timeout,
+  );
+  if (
+    !msg.tool_calls &&
+    !msg.function_call &&
+    typeof msg.content === "string"
+  ) {
+    try {
+      return structured(msg.content);
+    } catch {}
+  }
+  throw Error("模型响应格式无效，未执行任何操作。请重试或缩小识别范围");
+}
+export async function exchange(
+  profile: Profile,
+  payload: object,
+  key: string,
+  signal: AbortSignal,
+  timeout = 45000,
+) {
   const url = destination(profile);
-  if (sameModel(profile, defaults.free) && key)
+  if (
+    (sameModel(profile, defaults.free) || sameModel(profile, freeVision)) &&
+    key
+  )
     throw Error("免费模型无需密钥，请移除 API Key");
-  const payload = body(profile, input);
   const deadline = AbortSignal.timeout(timeout);
   const combined = AbortSignal.any([signal, deadline]);
   let response: Response | undefined;
@@ -198,18 +239,17 @@ export async function request(
     combined.throwIfAborted();
     const choice = profile.api === "openai" ? result.choices[0] : result;
     const msg = choice.message;
+    if (choice.finish_reason === "length" || choice.done_reason === "length")
+      throw new RangeError();
     if (
       msg.refusal ||
-      msg.tool_calls ||
-      msg.function_call ||
-      typeof msg.content !== "string" ||
-      (choice.finish_reason && choice.finish_reason !== "stop") ||
+      !["stop", "tool_calls", undefined, null].includes(choice.finish_reason) ||
       choice.done === false ||
       (choice.done_reason && choice.done_reason !== "stop")
     )
       throw Error();
-    return JSON.parse(msg.content);
-  } catch {
+    return { message: msg, usage: result.usage, model: result.model };
+  } catch (err) {
     if (signal.aborted) throw Error("请求已取消");
     if (deadline.aborted) throw Error("请求超时，请检查服务后重试");
     if (response?.status === 429)
@@ -218,6 +258,23 @@ export async function request(
       throw Error("认证失败，请检查 API Key 和模型权限");
     if (response?.status === 402)
       throw Error("模型服务额度不足，请检查账户或切换模型");
+    if (response?.status === 400 || response?.status === 422)
+      throw Error(
+        "服务未接受请求格式（" +
+          response.status +
+          "）。请测试模型的图片和工具能力，或切换兼容模式",
+      );
+    if (response && response.status >= 500)
+      throw Error(
+        "模型服务暂时不可用（" +
+          response.status +
+          "）。可稍后重试或自行切换模型，图片没有转发",
+      );
+    if (response?.status === 413) throw Error("图片过大，请框选更小的范围");
+    if (response?.status === 404)
+      throw Error("找不到接口或模型，请在设置中检查服务地址与模型名");
+    if (err instanceof RangeError)
+      throw Error("返回被截断，请缩小范围或拆分任务");
     if (response?.ok) throw Error("模型拒绝或响应格式无效，未执行任何操作");
     throw Error("请求失败，请检查地址、跨域设置或授权");
   }

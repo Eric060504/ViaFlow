@@ -1,138 +1,838 @@
-import { useState, type RefObject } from "react";
-import { X, Sparkles, ArrowUp, ChevronRight, ScanLine } from "lucide-react";
-import { command } from "../../packages/core/commands";
-import type { ModelSession } from "./useModelSettings";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  type RefObject,
+  type MutableRefObject,
+} from "react";
+import {
+  ArrowUp,
+  Paperclip,
+  PanelLeftClose,
+  Sparkles,
+  ScanLine,
+  Settings2,
+  X,
+  Undo2,
+  Check,
+  LocateFixed,
+  ChevronRight,
+} from "lucide-react";
 import { ModelDialog, type Context } from "./ModelDialog";
-import type { Preview } from "./DrawingPanels";
+import type { ModelSession } from "./useModelSettings";
+import { readSettings, credential } from "../../packages/project/modelSettings";
+import {
+  defaults,
+  type Profile,
+  type Slot,
+} from "../../packages/project/assistant";
+import { agentTask, context, levels } from "../../packages/project/agent";
+import {
+  AskModel,
+  Clarify,
+  execute,
+  type Task,
+} from "../../packages/core/agent";
+import { localPlan } from "../../packages/core/intent";
+import { type Project, type Item, midpoint } from "../../packages/core/model";
+import "./agent.css";
+
+type Entry = { user?: boolean; text: string; refs?: string[] };
+export type Thread = {
+  entries: Entry[];
+  refs: string[];
+  started: boolean;
+  previousAttribute?: string;
+  value: string;
+};
 type AIProps = Context & {
-  preview: Preview;
   ai: RefObject<HTMLInputElement>;
   help: boolean;
   H: (v: boolean) => void;
-  output: () => void;
+  initialTask?: string;
+  thread: MutableRefObject<Thread>;
+  output: (kind: string) => void;
+  upload: (f: File) => Promise<void>;
+  current: () => Project;
+  show: (v?: Project) => void;
+  commit: (v: Project) => void;
+  undo: () => void;
+  panelWidth: number;
+  resize: (w: number) => void;
+  focus: boolean;
 };
-export function Assistant({
-  p,
-  preview,
-  ids,
-  active,
-  applyModel,
-  select,
-  say,
-  ai,
-  help,
-  H,
-  output,
-}: AIProps) {
-  const [value, set] = useState(""),
-    [dialog, open] = useState(false),
+type Pending = {
+  text: string;
+  base: Project;
+  selection: string[];
+  summary: string;
+  slot: Slot;
+  profile: Profile;
+  hasKey: boolean;
+};
+export function Assistant(props: AIProps) {
+  const {
+    p,
+    ids,
+    active,
+    select,
+    say,
+    ai,
+    help,
+    H,
+    initialTask,
+    thread,
+    show,
+    focus,
+  } = props;
+  const memory = thread.current;
+  const [value, set] = useState(memory.value),
+    [entries, log] = useState(memory.entries);
+  const [dialog, open] = useState<"image" | "settings" | "center">(),
     [session, setSession] = useState<ModelSession>();
-  const samples = [
-    "所有道路线宽改成 8 像素",
-    "找出没有填写交通量的道路",
-    "显示 V/C",
-    "应用论文风格",
-    "导出高清图片",
-  ];
-  function apply(s: string) {
-    const r = command(p, s, ids);
-    if ("project" in r) preview(r.project, r.message, r.summary, ids);
-    if ("ids" in r) {
-      select(r.ids);
-      say(r.message);
+  const [draft, preview] = useState<{
+      task: Task;
+      base: Project;
+      text: string;
+    }>(),
+    [original, compare] = useState(false);
+  const [choices, ask] = useState<Item[]>([]),
+    [pending, authorize] = useState<Pending>();
+  const [busy, run] = useState(false),
+    [held, pause] = useState(false),
+    [progress, status] = useState<string[]>([]);
+  const [mode, route] = useState("自动"),
+    [compat, compatible] = useState(false),
+    [level, tune] = useState<keyof typeof levels>("均衡");
+  const [seconds, timeout] = useState(150),
+    [cost, cap] = useState(""),
+    [inPrice, priceIn] = useState(""),
+    [outPrice, priceOut] = useState("");
+  const job = useRef<AbortController>(),
+    paused = useRef(false),
+    mounted = useRef(true),
+    scroller = useRef<HTMLDivElement>(null),
+    file = useRef<HTMLInputElement>(null);
+  const selected = p.items.filter((i) => ids.includes(i.id));
+  const change = (s: string) => {
+    memory.value = s;
+    set(s);
+  };
+  const add = (text: string, user = false, refs?: string[]) => {
+    memory.entries = [...memory.entries.slice(-59), { text, user, refs }];
+    log(memory.entries);
+  };
+  function stop() {
+    show();
+    job.current?.abort();
+    job.current = undefined;
+    paused.current = false;
+    pause(false);
+    run(false);
+    status([]);
+  }
+  function discard() {
+    preview(undefined);
+    show();
+    compare(false);
+    authorize(undefined);
+    ask([]);
+  }
+  function recover(text: string) {
+    if (!memory.value) change(text);
+  }
+  useLayoutEffect(() => {
+    mounted.current = true;
+    if (initialTask && !memory.started) {
+      memory.started = true;
+      if (p.image) {
+        change(initialTask);
+        open("image");
+      } else submit(initialTask);
     }
-    if ("export" in r) output();
+    return () => {
+      mounted.current = false;
+      job.current?.abort();
+      show();
+    };
+  }, []);
+  useEffect(() => {
+    if (
+      (draft && draft.base !== p) ||
+      (pending && pending.base !== p) ||
+      job.current
+    ) {
+      const t = draft?.text || pending?.text;
+      stop();
+      discard();
+      if (t) recover(t);
+      add("工程已变化，旧任务已停止。请按最新画布重新发送。");
+    }
+  }, [p]);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [entries, help, draft, pending, progress, choices]);
+  function accept(task: Task) {
+    show();
+    preview(undefined);
+    compare(false);
+    memory.refs = task.refs;
+    const fields: Record<string, string> = {
+      volume: "交通量",
+      width: "线宽",
+      capacity: "容量",
+      lanes: "车道数",
+    };
+    const changedFields = task.steps.filter((s) => fields[s.op]);
+    memory.previousAttribute =
+      changedFields.length === 1 && task.steps.at(-1) === changedFields[0]
+        ? fields[changedFields[0].op]
+        : undefined;
+    props.commit(task.project);
+    select([]);
+    add("已应用 · " + task.notes.join("\n"), false, task.refs);
+  }
+  function finish(task: Task, text: string, model = false) {
+    if (task.project === p) {
+      memory.refs = task.refs;
+      memory.previousAttribute = undefined;
+      add(task.notes.join("\n"), false, task.refs);
+      if (task.steps.at(-1)?.op === "find") select(task.refs);
+    } else if (
+      !model &&
+      task.steps.length === 1 &&
+      task.changes.length === 1 &&
+      task.refs.length === 1 &&
+      [
+        "width",
+        "volume",
+        "lanes",
+        "direction",
+        "capacity",
+        "name",
+        "color",
+      ].includes(task.steps[0].op)
+    ) {
+      accept(task);
+    } else {
+      preview({ task, text, base: p });
+      show(task.project);
+    }
+  }
+  function problem(error: unknown, text: string) {
+    if (error instanceof Clarify) ask(error.choices);
+    add(error instanceof Error ? error.message : "任务未完成，请重试");
+    recover(text);
+  }
+  async function submit(raw: string, selection = ids) {
+    const text = raw.trim();
+    if (!text || busy || draft || pending) return;
+    H(true);
+    ask([]);
     ai.current?.blur();
-    set("");
-    H(false);
+    if (
+      /^(?:导出|下载|保存)(?:高清)?(工程|图片|PNG|SVG|图纸|PDF)$/i.test(text)
+    ) {
+      const kind = text
+        .replace(/^(?:导出|下载|保存)(?:高清)?/, "")
+        .toUpperCase();
+      props.output(kind === "图片" ? "PNG" : kind);
+      change("");
+      return;
+    }
+    if (/识别|提取底图|从底图|照着图/.test(text) && mode !== "仅本机") {
+      change(text);
+      open("image");
+      return;
+    }
+    const history = memory.entries.filter((e) => e.user).map((e) => e.text);
+    add(text, true);
+    change("");
+    try {
+      if (mode !== "模型") {
+        try {
+          const short = text
+            .replace(/\s+/g, "")
+            .match(
+              /^再?((?:提高|增加|降低|减少|改成|改为)\d+(?:\.\d+)?(?:%|％|像素|px)?)$/,
+            );
+          const steps = localPlan(
+            p,
+            short && memory.previousAttribute && !selection.length
+              ? "它的" + memory.previousAttribute + short[1]
+              : text,
+          );
+          if (
+            selection.length &&
+            /这条路|这些道路|这个路口|这个对象/.test(text) &&
+            steps[0]?.target === "last"
+          )
+            steps[0].target = "selected";
+          const task = execute(p, selection, memory.refs, steps, active.id);
+          finish(task, text);
+          return;
+        } catch (e) {
+          if (!(e instanceof AskModel) || mode === "仅本机") throw e;
+        }
+      }
+      const settings = await readSettings().catch(() => ({
+        slot: "free" as const,
+        saved: {} as ModelSession["saved"],
+      }));
+      if (
+        !mounted.current ||
+        props.current() !== p ||
+        memory.entries.at(-1)?.text !== text
+      )
+        return;
+      const slot = settings.slot,
+        entry = settings.saved[slot],
+        profile = entry?.profile ?? defaults[slot];
+      cap("");
+      priceIn("");
+      priceOut("");
+      authorize({
+        slot,
+        profile,
+        hasKey: !!entry?.hasKey,
+        text,
+        base: p,
+        selection,
+        summary: context(p, selection, memory.refs, history),
+      });
+    } catch (e) {
+      problem(e, text);
+    }
+  }
+  async function send(q: Pending) {
+    if (job.current || q.base !== props.current()) return;
+    const controller = new AbortController();
+    job.current = controller;
+    authorize(undefined);
+    run(true);
+    status([]);
+    const valid = () =>
+      mounted.current &&
+      job.current === controller &&
+      !controller.signal.aborted &&
+      props.current() === p;
+    try {
+      const key = q.hasKey ? await credential(q.slot, q.profile) : "";
+      if (!valid()) return;
+      const result = await agentTask({
+        ...q,
+        key,
+        p,
+        last: memory.refs,
+        layerId: active.id,
+        seconds,
+        budget:
+          q.slot !== "free" && cost
+            ? {
+                max: Number(cost),
+                input: Number(inPrice),
+                output: Number(outPrice),
+              }
+            : undefined,
+        draft: (candidate) => {
+          if (valid()) show(candidate);
+        },
+        limit: levels[level],
+        compat,
+        signal: controller.signal,
+        wait: async () => {
+          while (paused.current && valid())
+            await new Promise((resolve) => setTimeout(resolve, 110));
+          controller.signal.throwIfAborted();
+        },
+        progress: (line) => {
+          if (valid()) status((a) => [...a, line]);
+        },
+      });
+      if (!valid()) return;
+      show();
+      add(
+        (result.answer ? "模型建议 · " + result.answer + "\n" : "") +
+          result.calls +
+          " 次请求" +
+          (result.tokens ? " · " + result.tokens + " tokens" : "") +
+          " · " +
+          (result.task ? "已核对工具结果" : "未修改画布") +
+          (result.reserved ? " · 估算预留 " + result.reserved.toFixed(5) : ""),
+      );
+      if (result.task) finish(result.task, q.text, true);
+    } catch (e) {
+      if (valid()) {
+        show();
+        problem(e, q.text);
+      }
+    } finally {
+      if (job.current === controller) stop();
+    }
+  }
+  const samples = p.items.length
+    ? ["分析当前路网", "找出未填交通量的道路", "应用论文风格，显示 V/C"]
+    : ["画一个三横四纵的路网", "新建十字路口", "绘制二横二纵，应用论文风格"];
+  const visible = help && !focus;
+  function attach(f?: File) {
+    if (!f || !f.type.startsWith("image/"))
+      return say("请添加一张图片作为底图");
+    if (draft || pending || busy) return say("请先完成或停止当前任务");
+    H(true);
+    props.upload(f);
   }
   return (
     <>
-      <form
-        className={"float assistant " + (help ? "expanded" : "")}
-        onSubmit={(e) => {
+      <aside
+        className={visible ? "agent-panel" : "float assistant agent-closed"}
+        hidden={focus}
+        onDrop={(e) => {
           e.preventDefault();
-          try {
-            apply(value);
-          } catch (e) {
-            say((e as Error).message);
-            H(true);
+          e.stopPropagation();
+          attach(e.dataTransfer.files[0]);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !dialog && !e.nativeEvent.isComposing) {
+            e.stopPropagation();
+            if (draft || pending) {
+              recover(draft?.text || pending?.text || "");
+              discard();
+            } else H(false);
           }
         }}
       >
-        {help && (
-          <div className="suggest">
-            <h3>
-              智能编辑{" "}
-              <small>
-                {ids.length ? "已选 " + ids.length + " 个对象" : "全图"} ·
-                本地命令
-              </small>
-              <button type="button" onClick={() => H(false)}>
-                <X />
-              </button>
-            </h3>
-            {samples.map((s) => (
+        {visible && (
+          <>
+            <div className="agent-head">
+              <Sparkles />
+              <b>路绘助手</b>
+              {!!entries.length && (
+                <button
+                  title="清空本次对话"
+                  disabled={busy || !!draft || !!pending}
+                  onClick={() => {
+                    if (confirm("清除当前对话和引用？画布与撤销记录将保留。")) {
+                      memory.entries = [];
+                      memory.refs = [];
+                      memory.previousAttribute = undefined;
+                      log([]);
+                      ask([]);
+                      change("");
+                    }
+                  }}
+                >
+                  清空
+                </button>
+              )}
               <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  set(s);
-                  ai.current?.focus();
-                }}
+                title="模型设置"
+                onClick={() => open("center")}
+                disabled={busy || !!draft || !!pending}
               >
-                {s}
-                <ChevronRight />
+                <Settings2 />
               </button>
-            ))}
+              <button title="收起助手" onClick={() => H(false)}>
+                <PanelLeftClose />
+              </button>
+            </div>
+            <div
+              role="separator"
+              aria-label="调整对话宽度"
+              className="agent-resize"
+              onPointerDown={(e) =>
+                e.currentTarget.setPointerCapture(e.pointerId)
+              }
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId))
+                  props.resize(Math.min(490, Math.max(300, e.clientX - 16)));
+              }}
+            />
+            <div ref={scroller} className="agent-log" aria-live="polite">
+              {!entries.length && (
+                <div className="agent-welcome">
+                  <h3>从哪里开始？</h3>
+                  <p>直接说出需求，或先在图上选中要改的道路。</p>
+                  {samples.map((t) => (
+                    <button key={t} onClick={() => submit(t)}>
+                      {t}
+                      <ChevronRight />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {entries.map((e, i) => (
+                <div
+                  key={i}
+                  className={e.user ? "agent-question" : "agent-reply"}
+                >
+                  {e.text}
+                  {!!e.refs?.length && (
+                    <button
+                      onClick={() =>
+                        select(
+                          e.refs!.filter((id) =>
+                            p.items.some((i) => i.id === id),
+                          ),
+                        )
+                      }
+                    >
+                      <LocateFixed />
+                      定位 {e.refs.length} 项
+                    </button>
+                  )}
+                </div>
+              ))}
+              {choices.map((i) => {
+                const pt = midpoint(i.points);
+                return (
+                  <button
+                    className="agent-option"
+                    key={i.id}
+                    onClick={() => {
+                      select([i.id]);
+                      submit(value, [i.id]);
+                    }}
+                  >
+                    {i.name} · {Math.round(pt.x)}, {Math.round(pt.y)}
+                  </button>
+                );
+              })}
+              {pending && (
+                <section className="task-box">
+                  <b>允许本次任务联网？</b>
+                  <div>{pending.profile.model}</div>
+                  <small>{pending.profile.endpoint}</small>
+                  <p>
+                    {pending.slot === "free"
+                      ? "免费试用可能记录输入。请勿发送个人或保密资料。"
+                      : "服务可能按量计费。"}
+                    发送本次指令、最近四条需求、最多 80
+                    项对象摘要和本轮工具反馈，不含图片。
+                  </p>
+                  <details>
+                    <summary>核对工程摘要与上下文</summary>
+                    <pre>
+                      {JSON.stringify(JSON.parse(pending.summary), null, 2)}
+                    </pre>
+                  </details>
+                  <label>
+                    调用上限{" "}
+                    <select
+                      value={level}
+                      onChange={(e) =>
+                        tune(e.target.value as keyof typeof levels)
+                      }
+                    >
+                      {Object.entries(levels).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {k} · {v} 次
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={compat}
+                      onChange={(e) => compatible(e.target.checked)}
+                    />{" "}
+                    兼容计划
+                  </label>
+                  <details>
+                    <summary>时限与费用控制</summary>
+                    <label>
+                      时限（秒）
+                      <input
+                        aria-label="任务时限"
+                        type="number"
+                        min={15}
+                        max={300}
+                        value={seconds}
+                        onChange={(e) => timeout(Number(e.target.value))}
+                      />
+                    </label>
+                    {pending.slot !== "free" && (
+                      <>
+                        <label>
+                          本轮预算
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="可选，与单价同币种"
+                            value={cost}
+                            onChange={(e) => cap(e.target.value)}
+                          />
+                        </label>
+                        {cost && (
+                          <>
+                            <label>
+                              每百万输入单价
+                              <input
+                                type="number"
+                                min="0"
+                                value={inPrice}
+                                onChange={(e) => priceIn(e.target.value)}
+                              />
+                            </label>
+                            <label>
+                              每百万输出单价
+                              <input
+                                type="number"
+                                min="0"
+                                value={outPrice}
+                                onChange={(e) => priceOut(e.target.value)}
+                              />
+                            </label>
+                            <small>
+                              按你填写的最高单价和请求大小预留，费用为估计，不限制服务商实际扣费。
+                            </small>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </details>
+                  <small>
+                    每次最多 1600 输出 tokens，限时 {seconds}{" "}
+                    秒。费用以服务商账单为准。
+                  </small>
+                  <div className="row">
+                    <button
+                      onClick={() => {
+                        recover(pending.text);
+                        discard();
+                      }}
+                    >
+                      返回修改
+                    </button>
+                    <button className="primary" onClick={() => send(pending)}>
+                      授权本次任务
+                    </button>
+                  </div>
+                </section>
+              )}
+              {busy && (
+                <section className="task-box">
+                  <b>{held ? "等待继续" : "正在执行"}</b>
+                  {progress.map((s, j) => (
+                    <div key={j}>{s}</div>
+                  ))}
+                  <div className="row">
+                    <button
+                      onClick={() => {
+                        paused.current = !held;
+                        pause(!held);
+                      }}
+                    >
+                      {held ? "继续执行" : "暂停后续步骤"}
+                    </button>
+                    <button
+                      onClick={() => {
+                        stop();
+                        add("已停止，画布未改变。");
+                        recover(
+                          entries.filter((e) => e.user).at(-1)?.text || "",
+                        );
+                      }}
+                    >
+                      停止任务
+                    </button>
+                  </div>
+                </section>
+              )}
+              {draft && (
+                <section className="task-box">
+                  <b>
+                    {original ? "查看原图" : "预览修改"} ·{" "}
+                    {draft.task.steps.length} 步
+                  </b>
+                  {draft.task.notes.map((t, j) => (
+                    <div key={j}>
+                      {j + 1}. {t}
+                    </div>
+                  ))}
+                  <button
+                    onClick={() => {
+                      show(original ? draft.task.project : undefined);
+                      compare(!original);
+                    }}
+                  >
+                    {original ? "回到预览" : "对比原图"}
+                  </button>
+                  <div className="row">
+                    <button
+                      onClick={() => {
+                        discard();
+                        recover(draft.text);
+                        add("已放弃草稿，原图未变。");
+                      }}
+                    >
+                      取消
+                    </button>
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        if (props.current() === draft.base) accept(draft.task);
+                      }}
+                    >
+                      <Check />
+                      应用修改
+                    </button>
+                  </div>
+                </section>
+              )}
+            </div>
+            <div className="agent-links">
+              <button
+                aria-label="自选模型与底图识别"
+                disabled={busy || !!draft || !!pending}
+                onClick={() => open("settings")}
+              >
+                <Settings2 />
+                模型与识图
+              </button>
+              {p.image && (
+                <button
+                  disabled={busy || !!draft || !!pending}
+                  onClick={() => open("image")}
+                >
+                  <ScanLine />
+                  识别底图
+                </button>
+              )}
+              <button
+                disabled={busy || !!draft || !!pending}
+                onClick={() => props.undo()}
+              >
+                <Undo2 />
+                撤销
+              </button>
+            </div>
+          </>
+        )}
+        <form
+          className="agent-compose"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(value);
+          }}
+        >
+          {visible && !!selected.length && (
             <button
               type="button"
-              className="model-entry"
-              onClick={() => {
-                H(false);
-                open(true);
-              }}
+              className="agent-ref"
+              onClick={() => select([])}
             >
-              <ScanLine /> 自选模型与底图识别 <ChevronRight />
+              {selected[0].name}
+              {selected.length > 1 ? " 等 " + selected.length + " 项" : ""}
+              <X />
+            </button>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              title={visible ? "添加底图" : "智能编辑 Ctrl+K"}
+              onClick={() => (visible ? file.current?.click() : H(true))}
+            >
+              {visible ? <Paperclip /> : <Sparkles />}
+            </button>
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              ref={file}
+              onChange={(e) => {
+                attach(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <input
+              ref={ai}
+              value={value}
+              aria-label="智能编辑"
+              maxLength={2000}
+              onFocus={() => H(true)}
+              onChange={(e) => change(e.target.value)}
+              onPaste={(e) => {
+                if (e.clipboardData.files.length) {
+                  e.preventDefault();
+                  attach(e.clipboardData.files[0]);
+                }
+              }}
+              placeholder={
+                busy || draft
+                  ? "补充要求，重新规划…"
+                  : selected.length
+                    ? "编辑已选对象…"
+                    : "描述绘图需求…"
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.nativeEvent.isComposing)
+                  e.preventDefault();
+              }}
+            />
+            <button
+              className="agent-send"
+              title="发送任务"
+              disabled={!value.trim() || !!pending || busy || !!draft}
+            >
+              <ArrowUp />
             </button>
           </div>
-        )}
-        <div className="row">
-          <button
-            type="button"
-            title="智能编辑 Ctrl+K"
-            onClick={() => H(!help)}
-          >
-            <Sparkles />
-          </button>
-          <input
-            ref={ai}
-            aria-label="智能编辑"
-            maxLength={500}
-            value={value}
-            onFocus={() => H(true)}
-            onChange={(e) => set(e.target.value)}
-            placeholder={ids.length ? "编辑已选对象…" : "输入编辑指令…  Ctrl K"}
-          />
-          <button title="执行指令" disabled={!value.trim()}>
-            <ArrowUp />
-          </button>
-        </div>
-      </form>
+          {visible && (
+            <div className="agent-mode">
+              <select
+                aria-label="执行方式"
+                value={mode}
+                onChange={(e) => route(e.target.value)}
+                disabled={busy || !!pending}
+              >
+                {["自动", "仅本机", "模型"].map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+              {(busy || draft) && value.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const old =
+                      draft?.text ||
+                      entries.filter((e) => e.user).at(-1)?.text ||
+                      "";
+                    stop();
+                    discard();
+                    change(old + "，" + value);
+                    add("原任务已停，已合并补充要求，请核对后发送。");
+                  }}
+                >
+                  停止并补充
+                </button>
+              ) : (
+                <small>
+                  {mode === "仅本机" ? "不会发送联网请求" : "外发前确认范围"}
+                </small>
+              )}
+            </div>
+          )}
+        </form>
+      </aside>
       {dialog && (
         <ModelDialog
           {...{
             p,
             ids,
             active,
-            applyModel,
+            applyModel: props.applyModel,
             select,
             say,
             session,
             setSession,
           }}
+          settingsOnly={dialog === "center"}
           initialText={value}
-          close={() => open(false)}
+          startImage={dialog === "image"}
+          close={() => open(undefined)}
         />
       )}
     </>

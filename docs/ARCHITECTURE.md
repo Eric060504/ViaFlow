@@ -48,3 +48,7 @@ SumoWorkspace 保留输入草稿及刚完成的结果。Replay 用一个帧索�
 apps/web/Coordination.tsx 管理临时输入、时距图、文献对照与复评导出。packages/core/coordination.ts 将项目中的单一同放窗口映射为连续时间输入。optimize 计算候选，review 仅用窗口和相位差做时域复评。Editor 一次提交候选，Junction 独立预览本地周期。examples/arterial.ts 生成可下载的合成四路口工程。无运行依赖变更。
 
 packages/core/sumo.ts 将 plan.offset 写进生成任务，viaflow_sumo.py 校验后应用到静态灯控。packages/project/replay.ts 抽出静态灯控的数字 offset 和灯段时长，packages/core/replay.ts 拒绝两者混改。tests/benchmark.mjs 在求解后固定方案，独立运行四对 SUMO 样例。
+
+## 0.9.1 路绘助手
+
+Editor 持有会话、草稿显示和工程历史。Assistant 管理任务授权、暂停、终止、候选和提交。main 处理首页入口。core/intent 与 project/agent 分别把本机需求和外部响应交给 core/agent，复用工程校验和引用处理。ModelDialog 保留旧版工具测试和图片框选复核，useModelSettings 复用加密存储。详见 [架构与规划边界](AGENT_ARCHITECTURE.md)。

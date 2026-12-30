@@ -11,13 +11,14 @@ import {
 import { writable } from "../../packages/core/drawing";
 import {
   addDrafts,
-  recognize,
+  reviewable,
   pending,
   type Draft,
   type Area,
 } from "../../packages/core/vision";
 import {
   crop,
+  freeVision,
   destination,
   request,
   type Payload,
@@ -39,6 +40,8 @@ type Props = Context & {
   session?: ModelSession;
   setSession: (s: ModelSession) => void;
   initialText: string;
+  startImage?: boolean;
+  settingsOnly?: boolean;
   close: () => void;
 };
 type Proposal = {
@@ -63,12 +66,15 @@ export function ModelDialog({
   session,
   setSession,
   initialText,
+  startImage,
+  settingsOnly,
   close,
 }: Props) {
   const [base] = useState(p);
   const [text, edit] = useState(initialText),
     [scope, allow] = useState<Scope>("selected");
-  const [image, mode] = useState(false);
+  const [image, mode] = useState(!!startImage);
+  const [problem, report] = useState("");
   const full = { x: 0, y: 0, w: p.w, h: p.h };
   const [area, frame] = useState<Area>(full);
   const [error, warn] = useState(""),
@@ -81,7 +87,7 @@ export function ModelDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const {
     modelFields,
-    profile,
+    profile: configured,
     free,
     saving,
     patch,
@@ -89,6 +95,7 @@ export function ModelDialog({
     getToken,
     usesKey,
   } = useModelSettings(session, setSession, warn);
+  const profile = free && image ? freeVision : configured;
   const job = useRef<AbortController>();
   const reviewing = drafts.length > 0;
   const count = drafts.filter(pending).length;
@@ -138,7 +145,8 @@ export function ModelDialog({
           throw Error("请检查底图、图层和模型视觉能力");
         wait(true);
         const png = await crop(p, area);
-        if (!token.signal.aborted) setSend({ input: { png, area } });
+        if (!token.signal.aborted)
+          setSend({ input: { png, area, instruction: text } });
       } else {
         if (!text.trim()) throw Error("请填写指令");
         assertScope(text, scope);
@@ -166,7 +174,18 @@ export function ModelDialog({
       );
       if (token.signal.aborted) return;
       if ("png" in send.input) {
-        update(recognize(answer, send.input.area));
+        const checked = reviewable(answer, send.input.area);
+        update(checked.drafts);
+        report(
+          checked.issues.length
+            ? "已保留 " +
+                checked.drafts.length +
+                " 项，跳过 " +
+                checked.issues.length +
+                " 项。" +
+                checked.issues[0]
+            : "",
+        );
         choose(0);
       } else {
         const r = modelTool(p, ids, send.grant!, send.input.text, answer);
@@ -209,13 +228,15 @@ export function ModelDialog({
   const targets = new Set(result?.targets ?? []);
   const originals = new Map(result ? p.items.map((i) => [i.id, i]) : []);
   const affected = result ? shown.items.filter((i) => targets.has(i.id)) : [];
-  const caption = result
-    ? "应用前预览"
-    : reviewing
-      ? "核对识别结果"
-      : send
-        ? "确认发送内容"
-        : "自选模型";
+  const caption = settingsOnly
+    ? "模型设置"
+    : result
+      ? "应用前预览"
+      : reviewing
+        ? "核对识别结果"
+        : send
+          ? "确认发送内容"
+          : "自选模型";
   return (
     <dialog
       className="model-dialog"
@@ -269,41 +290,58 @@ export function ModelDialog({
               disabled={!session || busy || saving || !changing}
               onChange={() => warn("")}
             >
-              <div className="model-tabs">
-                <button
-                  className={!image ? "on" : ""}
-                  onClick={() => {
-                    mode(false);
-                    warn("");
-                  }}
-                >
-                  <Sparkles />
-                  文字指令
-                </button>
-                <button
-                  className={image ? "on" : ""}
-                  onClick={() => {
-                    mode(true);
-                    warn("");
-                  }}
-                >
-                  <ScanLine />
-                  底图识别
-                </button>
-              </div>
+              {settingsOnly ? (
+                <small>
+                  选择服务并设为默认。返回画布后，路绘助手将用它处理需要模型的任务。
+                </small>
+              ) : (
+                <div className="model-tabs">
+                  <button
+                    className={!image ? "on" : ""}
+                    onClick={() => {
+                      mode(false);
+                      warn("");
+                    }}
+                  >
+                    <Sparkles />
+                    文字指令
+                  </button>
+                  <button
+                    className={image ? "on" : ""}
+                    onClick={() => {
+                      mode(true);
+                      warn("");
+                    }}
+                  >
+                    <ScanLine />
+                    底图识别
+                  </button>
+                </div>
+              )}
               {modelFields}
-              {image && free ? (
-                <strong>免费模型仅支持文字，请切换到支持图片的模型。</strong>
-              ) : image ? (
+              {settingsOnly ? null : image ? (
                 <>
-                  <label className="row">
+                  <label>
+                    识别要求
                     <input
-                      type="checkbox"
-                      checked={profile.vision}
-                      onChange={(e) => patch({ vision: e.target.checked })}
+                      value={text}
+                      placeholder="只识别主干道与路口"
+                      maxLength={500}
+                      onChange={(e) => edit(e.target.value)}
                     />
-                    该模型支持图片输入
                   </label>
+                  {free || session?.slot === "deepseek" ? (
+                    <small>已预设图片输入 · {profile.model}</small>
+                  ) : (
+                    <label className="row">
+                      <input
+                        type="checkbox"
+                        checked={profile.vision}
+                        onChange={(e) => patch({ vision: e.target.checked })}
+                      />
+                      该模型支持图片输入
+                    </label>
+                  )}
                   {!p.image ? (
                     <strong>请先返回画布导入底图</strong>
                   ) : !writable(active) ? (
@@ -325,6 +363,9 @@ export function ModelDialog({
                 </>
               ) : (
                 <>
+                  <small>
+                    这里用于单条指令测试。连续对话或多步制图请设为默认，返回画布使用路绘助手。
+                  </small>
                   <label>
                     允许范围
                     <select
@@ -383,8 +424,11 @@ export function ModelDialog({
                     起点 ({area.x}, {area.y}) · {area.w} × {area.h} px
                   </small>
                   <div>
-                    只发送预览中的底图 PNG
-                    和识别规则。底图内已有文字和标记也会发送。
+                    发送预览 PNG、识别规则和要求「{text || "识别此图"}
+                    」。图内文字也会发送。
+                    {free
+                      ? "免费试用可能记录输入，请勿发送个人或保密资料。"
+                      : ""}
                   </div>
                   <label className="row">
                     <input
@@ -416,6 +460,7 @@ export function ModelDialog({
               </small>
             </>
           )}
+          {reviewing && problem && <strong role="alert">{problem}</strong>}
           {reviewing && !result && (
             <ReviewList
               {...{ drafts, current, choose }}
@@ -457,7 +502,9 @@ export function ModelDialog({
         </section>
       </div>
       <div className="model-foot row">
-        {busy ? (
+        {settingsOnly ? (
+          <button onClick={exit}>返回画布</button>
+        ) : busy ? (
           <>
             <span role="status">{send ? "等待模型响应…" : "准备底图…"}</span>
             <button onClick={cancel}>取消请求</button>

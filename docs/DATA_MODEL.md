@@ -54,3 +54,7 @@ manifest 保持 v3，可选 project.sumo。未导入的工程无需新增字段�
 仍用 manifest v3。plans[] 可选 offset，表示首相位相对公共零时刻的起点秒数，范围 [0, 周期)，最多三位小数。缺省为 0。公共时刻 t 的本地周期秒为 (t − offset) mod 周期。单口编辑改变周期时清零，可局部撤销。复制保留起点，删除随方案移除。画布生成任务 signals[node].offset 单位一致。旧脚本可能忽略该字段，应配套使用 0.8 页面与脚本。
 
 复评 JSON version 为 0.8。input 含周期、按正向排列的路口和相邻段，start 为协调相位在本地周期内的开始秒，green 为该相位绿灯秒数，offset 为原首相位起点。links 的 out 和 back 均为正值 km/h，meters 为米。可选 demand 的 out、back 为 veh/h，headway 为秒。result 中 critical 从 1 编号，B 为等带宽未截零值，targets 为求解值，greenStarts 按关键口原红灯中心计时，offsets 为可应用的毫秒精度首相位起点，before、after 记录双向时域复评。零宽时 departure 是占位值，不能解读为有通行窗。记录单独下载，不进工程。
+
+## 0.9.1 会话与候选
+
+工程仍为 v3。新路网生成横纵折线和路口标记，未指定车道与流量留空。示意交点不自动拆分路段，不保证满足 SUMO 拓扑。Agent 会话、未确认副本、模型配置和密钥均不进工程。交通量百分比按每个路段的当前值计算。改变线宽时若已开启流量加权，显示仍按原有加权规则。

@@ -102,3 +102,29 @@ export function addDrafts(p: Project, layerId: string, drafts: Draft[]) {
     selection: added.map((i) => i.id),
   };
 }
+
+// Isolate malformed objects. Never infer units or reinterpret pixel coordinates.
+export function reviewable(data: unknown, area: Area) {
+  recordOnly(data, ["items"]);
+  if (
+    !Array.isArray(data.items) ||
+    !data.items.length ||
+    data.items.length > 40
+  )
+    return { drafts: recognize(data, area), issues: [] as string[] };
+  const drafts: Draft[] = [],
+    issues: string[] = [];
+  data.items.forEach((raw, index) => {
+    try {
+      const [draft] = recognize({ items: [raw] }, area);
+      draft.name =
+        (draft.kind === "road" ? "识别道路 " : "识别路口 ") + (index + 1);
+      drafts.push(draft);
+    } catch (e) {
+      issues.push("第 " + (index + 1) + " 项：" + (e as Error).message);
+    }
+  });
+  if (!drafts.length)
+    throw Error("没有可用几何。" + issues[0] + "。请缩小区域重试");
+  return { drafts, issues };
+}

@@ -51,7 +51,7 @@ import { bitmap, download, pack } from "../../packages/project/files";
 import { Scene, raster, svg, thickness } from "../../packages/renderer/Scene";
 import { Logo } from "./main";
 import { Inspector } from "./Panels";
-import { Assistant } from "./Assistant";
+import { Assistant, type Thread } from "./Assistant";
 import { Coordination } from "./Coordination";
 import { Junction } from "./Junction";
 import { SheetWorkspace } from "./SheetWorkspace";
@@ -76,6 +76,7 @@ type Drag = {
 };
 type Props = {
   initial: Project;
+  initialTask?: string;
   update: (v: Project) => void;
   persist: (v: Project) => Promise<void>;
   home: () => void;
@@ -85,6 +86,7 @@ type Props = {
 };
 export default function Editor({
   initial: p,
+  initialTask,
   update,
   persist,
   home,
@@ -102,7 +104,15 @@ export default function Editor({
     [focus, F] = useState(false),
     [snap, S] = useState(true),
     [saved, A] = useState("正在保存"),
-    [help, H] = useState(false);
+    [help, H] = useState(!!initialTask),
+    [candidate, showCandidate] = useState<Project>(),
+    [panelWidth, resizePanel] = useState(344);
+  const thread = useRef<Thread>({
+    started: false,
+    refs: [],
+    entries: [],
+    value: "",
+  });
   const [view, V] = useState({ x: 0, y: 0, z: 1 }),
     [size, R] = useState({ x: innerWidth, y: innerHeight });
   const current = useRef(p);
@@ -113,9 +123,24 @@ export default function Editor({
     space = useRef(false),
     file = useRef<HTMLInputElement>(null),
     ai = useRef<HTMLInputElement>(null);
-  const scale = Math.min((size.x - 110) / p.w, (size.y - 160) / p.h) * view.z;
-  const tx = (size.x - p.w * scale) / 2 + view.x,
-    ty = (size.y - p.h * scale) / 2 + view.y;
+  const side =
+    help && !focus && size.x >= 980
+      ? Math.min(panelWidth, size.x * 0.39) + 16
+      : 0;
+  const bottom = help && !focus && !side ? Math.min(size.y * 0.48, 450) : 0;
+  const freeWidth = size.x - side - (side && panel && size.x > 1180 ? 305 : 0);
+  const midX = side + freeWidth / 2,
+    midY = (size.y - bottom) / 2;
+  const scale =
+    Math.max(
+      0.03,
+      Math.min(
+        (freeWidth - 110) / p.w,
+        (size.y - bottom - (bottom ? 92 : 160)) / p.h,
+      ),
+    ) * view.z;
+  const tx = midX - (p.w * scale) / 2 + view.x,
+    ty = midY - (p.h * scale) / 2 + view.y;
   const [activeId, activate] = useState(
     () => p.layers.find(writable)?.id || p.layers[0].id,
   );
@@ -182,7 +207,6 @@ export default function Editor({
     C(undefined);
     select([]);
     M("");
-    H(false);
   }
   function commit(next: Project, base = p) {
     if (next === base) return;
@@ -261,14 +285,14 @@ export default function Editor({
       }
     }
   }
-  function zoom(factor: number, x = size.x / 2, y = size.y / 2) {
+  function zoom(factor: number, x = midX, y = midY) {
     V((a) => {
       const z = Math.max(0.1, Math.min(20, a.z * factor)),
         r = z / a.z;
       return {
         z,
-        x: a.x * r + (x - size.x / 2) * (1 - r),
-        y: a.y * r + (y - size.y / 2) * (1 - r),
+        x: a.x * r + (x - midX) * (1 - r),
+        y: a.y * r + (y - midY) * (1 - r),
       };
     });
   }
@@ -325,7 +349,6 @@ export default function Editor({
     if (e.button === 2 || drag.current) return;
     openSnap(false);
     e.currentTarget.setPointerCapture(e.pointerId);
-    H(false);
     M("");
     const a = world(e),
       el = (e.target as SVGElement).dataset,
@@ -520,8 +543,10 @@ export default function Editor({
     }
   }
   async function upload(f: File) {
+    const base = p;
     try {
       const img = await bitmap(f);
+      if (current.current !== base) return say("工程已变化，请重新添加底图");
       if (
         p.items.length &&
         !confirm("替换底图并拉伸到当前画幅？已有道路坐标不变。")
@@ -571,6 +596,12 @@ export default function Editor({
         if (ctrl && ["s", "k", "p"].includes(k)) e.preventDefault();
         return;
       }
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.closest(".agent-panel,.agent-closed") &&
+        !(ctrl && ["s", "k", "p", "z", "y"].includes(k))
+      )
+        return;
       if (review) {
         if (k === "escape") {
           e.preventDefault();
@@ -746,7 +777,15 @@ export default function Editor({
     );
   return (
     <div
-      className="studio"
+      className={
+        "studio" + (side ? " with-agent" : "") + (bottom ? " with-drawer" : "")
+      }
+      style={
+        {
+          "--rail": side + "px",
+          "--drawer": bottom + "px",
+        } as React.CSSProperties
+      }
       onClick={(e) => {
         if (!(e.target as Element).closest(".dropdown")) M("");
       }}
@@ -802,7 +841,9 @@ export default function Editor({
           }
         >
           <rect width={p.w} height={p.h} className="sheet" />
-          <Scene p={review?.project ?? p} />
+          <Scene
+            p={review?.project ?? (!focus && help ? candidate : undefined) ?? p}
+          />
           {!review && !focus && (
             <>
               {snap &&
@@ -1142,7 +1183,7 @@ export default function Editor({
               <Scan />
             </button>
           </div>
-          {!p.items.length && !p.image && !tool && !panel && (
+          {!help && !p.items.length && !p.image && !tool && !panel && (
             <div className="empty">
               <button onClick={() => file.current?.click()}>
                 <ImagePlus />
@@ -1205,24 +1246,43 @@ export default function Editor({
             {...{ p, selected, panel, patch, remove, copy, commit, select }}
             close={() => P("")}
           />
-          <Assistant
-            preview={preview}
-            {...{ p, ids, select, say, ai, help, H, active }}
-            applyModel={(base, next, pick) => {
-              if (current.current !== base)
-                return say("工程已变化，请重新预览");
-              commit(next);
-              select(pick);
-              say("已应用模型建议 · Ctrl+Z 撤销");
-            }}
-            output={() => output("PNG")}
-          />
         </>
       ) : (
         <button className="float layer" onClick={() => F(false)}>
           退出专注 · Tab
         </button>
       )}
+      <Assistant
+        {...{
+          p,
+          ids,
+          select,
+          say,
+          ai,
+          help,
+          H,
+          active,
+          initialTask,
+          thread,
+          upload,
+          commit,
+          focus,
+          panelWidth,
+        }}
+        resize={resizePanel}
+        undo={() => history()}
+        current={() => current.current}
+        show={showCandidate}
+        applyModel={(base, next, pick) => {
+          if (current.current !== base) return say("工程已变化，请重新预览");
+          commit(next);
+          select(pick);
+          say("已应用模型建议 · Ctrl+Z 撤销");
+        }}
+        output={(kind) =>
+          kind === "图纸" || kind === "PDF" ? showSheet() : output(kind)
+        }
+      />
     </div>
   );
 }

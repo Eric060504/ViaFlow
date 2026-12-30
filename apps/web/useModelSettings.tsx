@@ -1,3 +1,4 @@
+import { probe } from "../../packages/project/agent";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   defaults,
@@ -32,6 +33,8 @@ export function useModelSettings(
   setSession: (s: ModelSession) => void,
   warn: (error: string) => void,
 ) {
+  const running = useRef<AbortController>();
+  useLayoutEffect(() => () => running.current?.abort(), []);
   const key = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [notice, notify] = useState("");
@@ -55,7 +58,11 @@ export function useModelSettings(
       .then(({ slot, saved }) => {
         if (!live) return;
         const profiles: Record<Slot, Profile> = { ...defaults };
-        for (const s of slots) profiles[s] = saved[s]?.profile ?? defaults[s];
+        for (const s of slots)
+          profiles[s] =
+            s === "deepseek"
+              ? defaults.deepseek
+              : (saved[s]?.profile ?? defaults[s]);
         setSession({ profiles, saved, slot, preferred: slot });
       })
       .catch(() => {
@@ -93,7 +100,7 @@ export function useModelSettings(
     if (typedKey() && sameModel(profile, defaults.free))
       throw Error("免费模型无需密钥，请移除 API Key");
   }
-  async function saveSettings(remove = false) {
+  async function saveSettings(remove = false, tested = false) {
     warn("");
     notify("");
     if (!remove) {
@@ -119,21 +126,49 @@ export function useModelSettings(
         notify("已清除此模型的配置和密钥");
       } else {
         const value = await getToken();
-        const result = await remember(slot, profile, value);
+        let message = "";
+        if (tested) {
+          const c = document.createElement("canvas");
+          c.width = 320;
+          c.height = 200;
+          const ctx = c.getContext("2d")!;
+          ctx.fillStyle = "#ecf0f5";
+          ctx.fillRect(0, 0, 320, 200);
+          ctx.fillStyle = "#596575";
+          ctx.fillRect(0, 93, 320, 14);
+          ctx.fillRect(153, 0, 14, 200);
+          const controller = new AbortController();
+          running.current = controller;
+          notify("正在测试文字、多轮工具和合成底图…");
+          message = await probe(
+            profile,
+            value,
+            c.toDataURL(),
+            controller.signal,
+          );
+          controller.signal.throwIfAborted();
+        }
+        const storedProfile =
+          tested && slot !== "free" ? { ...profile, vision: true } : profile;
+        const result = await remember(slot, storedProfile, value);
         setSession({
           ...session!,
+          profiles: { ...profiles, [slot]: storedProfile },
           preferred: slot,
           saved: result ? { ...saved, [slot]: result } : saved,
         });
-        notify("已设为默认，下次打开即可使用");
+        notify(message || "已设为默认，下次打开即可使用");
       }
       if (key.current) key.current.value = "";
       expand(false);
-    } catch {
+    } catch (error) {
+      notify("");
       warn(
-        remove
-          ? "清除失败，请检查浏览器存储"
-          : "保存失败，请检查浏览器存储或重新填写密钥",
+        tested && error instanceof Error && !(error instanceof DOMException)
+          ? error.message
+          : remove
+            ? "清除失败，请检查浏览器存储"
+            : "保存失败，请检查浏览器存储或重新填写密钥",
       );
     } finally {
       setSaving(false);
@@ -164,8 +199,8 @@ export function useModelSettings(
       {free ? (
         <>
           <small>
-            Kilo
-            提供免费文字试用，无需密钥，有频率限制。请勿发送个人或保密信息。
+            Kilo 提供免费试用，文字由 Lightning、图片由 Particle-1
+            处理，可能记录输入，无需密钥，有频率限制。请勿发送个人或保密信息。
           </small>
           {preferred !== slot && (
             <button onClick={() => saveSettings()}>设为默认模型</button>
@@ -242,6 +277,17 @@ export function useModelSettings(
           )}
         </>
       )}
+      <details className="agent-test">
+        <summary>测试连接与能力</summary>
+        <small>
+          发送 3 次内置测试，包括合成路口图。
+          {free ? "免费试用，图片由 Particle-1 处理。" : "服务可能按用量计费。"}
+          全部通过后设为默认。
+        </small>
+        <button type="button" onClick={() => saveSettings(false, true)}>
+          测试并保存
+        </button>
+      </details>
       {notice && <small role="status">{notice}</small>}
     </>
   );
