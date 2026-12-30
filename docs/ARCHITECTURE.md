@@ -31,6 +31,8 @@ Assistant 默认运行本地命令。ModelDialog 独立管理授权、取消、�
 
 ## 0.6 SUMO
 
+本阶段另更新了智能编辑。apps/web/useModelSettings.tsx 管理模型选项和显式保存，packages/project/modelSettings.ts 将浏览器配置与项目数据库隔离。模型接口和请求参数由 packages/project/assistant.ts 处理。模型没有调用 SUMO 的权限。详见[配置和凭据](AI_AGENT.md)。
+
 SumoWorkspace 隔离预览、任务与结果。packages/project/sumo.ts 读取 ZIP 与 XML 并转绘，packages/core/sumo.ts 校验标定、拓扑、车道连接、相位和发车路径。Editor 在添加图层时提交一次历史。运行参数和结果不进缓存。构建时打包示例与脚本源码，离线文件不自动启动进程。
 
 viaflow_sumo.py 提供 CLI 与可选的同源本机页面。HTTP 检查回环 Host、Origin 和专用请求头，按 UUID 取消。浏览器卸载工作区时请求中断并忽略迟到响应。只执行固定工具与参数，输入按允许的 XML 类型重建到独立目录，不直接解压用户路径或执行源配置。服务完成后清理目录，命令行保留目录。该进程以当前用户运行，未做操作系统级沙箱，请仅运行可信的本地工程。

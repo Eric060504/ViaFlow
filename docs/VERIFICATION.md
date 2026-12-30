@@ -10,6 +10,14 @@ npm run e2e
 python -X utf8 tests/check_pdf.py
 ```
 
+### 0.6 智能编辑更新（2026-12-30）
+
+通过类型检查、单文件构建、45 项单测、7 组 Edge 浏览器回归、14 份 PDF 检查和下列 SUMO 基准。网页测试使用沙箱外临时 Edge 配置。
+
+- **实际调用**。打开滨江示例，选择「全部可编辑道路」，发送「把所有道路的笔画粗细统一设成 17 像素」。[免费模型](previews/model-default.png)返回 `nvidia/nemotron-3.5-lightning:free`，DeepSeek 官方接口返回 `deepseek-flash`。两者均为 HTTP 200，每轮只发一次 POST。核对 7 条道路预览，应用后解包 .viaflow 确认全部为 17 px，再验证撤销。Flash 测试在临时环境保存配置、刷新页面后直接发送，完成后清除。
+- **模拟回归**。[配置测试](../tests/model-settings.mjs)使用随机测试密钥和拦截响应，重启浏览器核对[配置恢复](previews/model-saved.png)、默认项切换、变更地址时不附带原密钥、Ollama 图片选项、清除后回到免费模型。图像识别仍用固定响应。真实指令仅覆盖上述样例，未测模型泛化能力、真实底图精度或长期服务可用性。
+- **可选联网复测**。构建后运行 `node tests/models-live.mjs free`。若已在本机配置环境变量 `DEEPSEEK_API_KEY`，可运行 `node tests/models-live.mjs deepseek`，会产生一次计费请求。两者均不属于 npm run e2e。请勿把凭据写入代码、命令参数、截图或验收记录。
+
 ### 真实基准
 
 [复现脚本](../tests/benchmark.mjs)在 dist/benchmark 下生成任务包和独立目录，控制台输出各次目录。两组均为自建样例，种子 42，步长 1 秒，预热 0 秒，评价为 [0,120) 秒。下表是不同工程的功能验收，不能用来判断方案优劣。
@@ -23,7 +31,7 @@ python -X utf8 tests/check_pdf.py
 
 检查程序版本、退出码、非空输出、输入 SHA-256 和运行前后样例不变。另测错误引用、缺文件、外部文件属性、无效路线、零发车、信号失配、缺少 SUMO 或 netconvert，以及源配置含同名输出时的副本保护。详见[运行口径](SUMO.md)。
 
-### 页面和回归
+### 0.6 初版页面和回归（历史记录）
 
 严格类型检查、构建、42 项单测通过。沙箱内 Edge 启动退出，使用沙箱外临时配置。六组浏览器回归及 14 份 PDF 检查通过。
 

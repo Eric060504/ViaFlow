@@ -1,7 +1,7 @@
 import { useState, type RefObject } from "react";
 import { X, Sparkles, ArrowUp, ChevronRight, ScanLine } from "lucide-react";
 import { command } from "../../packages/core/commands";
-import { defaults } from "../../packages/project/assistant";
+import type { ModelSession } from "./useModelSettings";
 import { ModelDialog, type Context } from "./ModelDialog";
 import type { Preview } from "./DrawingPanels";
 type AIProps = Context & {
@@ -26,8 +26,7 @@ export function Assistant({
 }: AIProps) {
   const [value, set] = useState(""),
     [dialog, open] = useState(false),
-    [profiles, save] = useState(defaults),
-    [index, pick] = useState(0);
+    [session, setSession] = useState<ModelSession>();
   const samples = [
     "所有道路线宽改成 8 像素",
     "找出没有填写交通量的道路",
@@ -129,10 +128,8 @@ export function Assistant({
             applyModel,
             select,
             say,
-            profiles,
-            save,
-            index,
-            pick,
+            session,
+            setSession,
           }}
           initialText={value}
           close={() => open(false)}

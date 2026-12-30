@@ -9,15 +9,31 @@ export type Profile = {
   model: string;
   vision: boolean;
 };
-export const defaults: Profile[] = [
-  { api: "openai", endpoint: "", model: "", vision: false },
-  {
+export const defaults = {
+  free: {
+    api: "openai",
+    endpoint: "https://ai-gateway.kilo.ai/api/v1/chat/completions",
+    model: "nvidia/nemotron-3.5-lightning:free",
+    vision: false,
+  },
+  deepseek: {
+    api: "openai",
+    endpoint: "https://api.deepseek.com/chat/completions",
+    model: "deepseek-flash",
+    vision: false,
+  },
+  custom: { api: "openai", endpoint: "", model: "", vision: false },
+  ollama: {
     api: "ollama",
     endpoint: "http://127.0.0.1:11434/api/chat",
     model: "",
     vision: false,
   },
-];
+} satisfies Record<string, Profile>;
+export type Slot = keyof typeof defaults;
+export function sameModel(a: Profile, b: Profile) {
+  return a.api === b.api && a.endpoint === b.endpoint && a.model === b.model;
+}
 export type Payload =
   { text: string; scope: Scope } | { png: string; area: Area };
 export function destination(profile: Profile) {
@@ -96,7 +112,10 @@ export function body(profile: Profile, input: Payload) {
       (input.scope === "view"
         ? "仅支持 opacity (value 是底图不透明度百分数 0 至 100)、label (value 是名称、交通量、V/C 或隐藏)、paper (论文主题，无参数)。"
         : "仅支持 width (value 是线宽像素数)、volume (value 是交通量数值)、missing (查找未填交通量，无参数)、incomplete (查找数据不全，无参数)。") +
-      "仅限一条明确指令，不猜测数值，无法满足返回 {}。";
+      "仅限一条明确指令，不猜测数值，无法满足返回 {}。不要输出解释、思考或 Markdown。格式示例：" +
+      (input.scope === "view"
+        ? '{"scope":"view","op":"label","value":"V/C"}'
+        : `{"scope":"${input.scope}","op":"width","value":8}`);
   const content = image ? "识别此图" : input.text;
   const user = !image
     ? { content }
@@ -111,6 +130,15 @@ export function body(profile: Profile, input: Payload) {
   return {
     model: profile.model,
     stream: false,
+    ...(sameModel(profile, defaults.free)
+      ? { reasoning: { enabled: false }, max_tokens: 256 }
+      : {}),
+    ...(sameModel(profile, defaults.deepseek)
+      ? {
+          thinking: { type: "disabled" },
+          response_format: { type: "json_object" },
+        }
+      : {}),
     ...(ollama ? { format: "json" } : {}),
     messages: [
       { role: "system", content: rules },
@@ -144,6 +172,8 @@ export async function request(
   timeout = 30000,
 ): Promise<unknown> {
   const url = destination(profile);
+  if (sameModel(profile, defaults.free) && key)
+    throw Error("免费模型无需密钥，请移除 API Key");
   const payload = body(profile, input);
   const deadline = AbortSignal.timeout(timeout);
   const combined = AbortSignal.any([signal, deadline]);
@@ -182,6 +212,12 @@ export async function request(
   } catch {
     if (signal.aborted) throw Error("请求已取消");
     if (deadline.aborted) throw Error("请求超时，请检查服务后重试");
+    if (response?.status === 429)
+      throw Error("模型请求已达限额，请稍后重试或切换模型");
+    if (response?.status === 401 || response?.status === 403)
+      throw Error("认证失败，请检查 API Key 和模型权限");
+    if (response?.status === 402)
+      throw Error("模型服务额度不足，请检查账户或切换模型");
     if (response?.ok) throw Error("模型拒绝或响应格式无效，未执行任何操作");
     throw Error("请求失败，请检查地址、跨域设置或授权");
   }

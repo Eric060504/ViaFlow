@@ -131,6 +131,10 @@ try {
   await click("取消");
   assert.equal((await save()).label, original.label);
   await open();
+  await page.locator(".model-dialog fieldset:enabled").waitFor();
+  assert.equal(await field("接口与模型").inputValue(), "free");
+  await shot("model-default");
+  await field("接口与模型").selectOption("custom");
   await field("完整接口地址").fill(origin);
   await field("模型名称").fill("mock-model");
   await field("API Key").fill(secret);
@@ -174,7 +178,7 @@ try {
   assert.deepEqual((await save()).items, original.items);
   await open();
   await field("API Key").fill(secret);
-  await field("接口与模型").selectOption("1");
+  await field("接口与模型").selectOption("ollama");
   assert.equal(await field("API Key").inputValue(), "");
   await field("模型名称").fill("mock-vision");
   await click("底图识别");
@@ -256,7 +260,7 @@ try {
   await key("Control+z");
   assert.deepEqual((await save()).items, original.items);
   await open();
-  await field("接口与模型").selectOption("0");
+  await field("接口与模型").selectOption("custom");
   await field("允许范围").selectOption("all");
   await field("编辑指令").fill("线宽设为 26 像素");
   for (const leave of ["取消请求", "关闭模型助手"]) {

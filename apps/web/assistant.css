@@ -133,6 +133,13 @@
 .model-dialog .row:is(label) {
   justify-content: start;
 }
+.model-saved button {
+  flex-shrink: 0;
+}
+.model-dialog fieldset button:not(.on, .model-tabs button) {
+  color: light-dark(#6443ca, #c7b5ff);
+  background: var(--page);
+}
 .model-items,
 .model-nodes {
   overflow: auto;

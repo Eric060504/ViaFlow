@@ -20,9 +20,9 @@ import {
   crop,
   destination,
   request,
-  type Profile,
   type Payload,
 } from "../../packages/project/assistant";
+import { useModelSettings, type ModelSession } from "./useModelSettings";
 import { Scene } from "../../packages/renderer/Scene";
 import { VisionMap, ReviewList } from "./VisionReview";
 import "./assistant.css";
@@ -36,10 +36,8 @@ export type Context = {
   applyModel: (base: Project, next: Project, pick: string[]) => void;
 };
 type Props = Context & {
-  profiles: Profile[];
-  save: (list: Profile[]) => void;
-  index: number;
-  pick: (j: number) => void;
+  session?: ModelSession;
+  setSession: (s: ModelSession) => void;
   initialText: string;
   close: () => void;
 };
@@ -62,10 +60,8 @@ export function ModelDialog({
   applyModel,
   say,
   select,
-  profiles,
-  save,
-  index,
-  pick,
+  session,
+  setSession,
   initialText,
   close,
 }: Props) {
@@ -82,10 +78,18 @@ export function ModelDialog({
   const [drafts, update] = useState<Draft[]>([]),
     [current, choose] = useState(0);
   const [result, preview] = useState<Proposal>();
-  const ref = useRef<HTMLDialogElement>(null),
-    key = useRef<HTMLInputElement>(null);
+  const ref = useRef<HTMLDialogElement>(null);
+  const {
+    modelFields,
+    profile,
+    free,
+    saving,
+    patch,
+    checkProfile,
+    getToken,
+    usesKey,
+  } = useModelSettings(session, setSession, warn);
   const job = useRef<AbortController>();
-  const profile = profiles[index];
   const reviewing = drafts.length > 0;
   const count = drafts.filter(pending).length;
   const protocol = profile.api === "ollama" ? "Ollama" : "OpenAI 兼容";
@@ -122,17 +126,13 @@ export function ModelDialog({
         ?.querySelector('[role="alert"]')
         ?.scrollIntoView({ block: "nearest" });
   }, [error, changing]);
-  function patch(delta: Partial<Profile>) {
-    save(profiles.map((a, j) => (j === index ? { ...a, ...delta } : a)));
-    warn("");
-  }
   async function prepare() {
     warn("");
     consent(false);
     const token = new AbortController();
     job.current = token;
     try {
-      destination(profile);
+      checkProfile();
       if (image) {
         if (!profile.vision || !writable(active) || !p.image)
           throw Error("请检查底图、图层和模型视觉能力");
@@ -161,7 +161,7 @@ export function ModelDialog({
       const answer = await request(
         profile,
         send.input,
-        key.current?.value ?? "",
+        await getToken(),
         token.signal,
       );
       if (token.signal.aborted) return;
@@ -265,7 +265,10 @@ export function ModelDialog({
         </div>
         <section>
           <div hidden={!changing}>
-            <fieldset disabled={busy || !changing} onChange={() => warn("")}>
+            <fieldset
+              disabled={!session || busy || saving || !changing}
+              onChange={() => warn("")}
+            >
               <div className="model-tabs">
                 <button
                   className={!image ? "on" : ""}
@@ -288,52 +291,10 @@ export function ModelDialog({
                   底图识别
                 </button>
               </div>
-              <label>
-                接口与模型
-                <select
-                  value={index}
-                  onChange={(e) => {
-                    pick(+e.target.value);
-                    warn("");
-                  }}
-                >
-                  {profiles.map((a, j) => (
-                    <option key={j} value={j}>
-                      {a.api === "openai" ? "OpenAI 兼容" : "Ollama"}
-                      {a.model ? " · " + a.model : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <input
-                aria-label="完整接口地址"
-                placeholder="https://…/v1/chat/completions"
-                value={profile.endpoint}
-                onChange={(e) =>
-                  patch({ endpoint: e.target.value, vision: false })
-                }
-                autoComplete="off"
-              />
-              <input
-                aria-label="模型名称"
-                placeholder="模型名称"
-                maxLength={128}
-                value={profile.model}
-                onChange={(e) =>
-                  patch({ model: e.target.value, vision: false })
-                }
-                autoComplete="off"
-              />
-              <input
-                key={index + ":" + profile.endpoint + ":" + profile.model}
-                aria-label="API Key"
-                type="password"
-                autoComplete="off"
-                ref={key}
-                placeholder="API Key（可选）"
-              />
-              <small>仅连接可信地址。切换模型或关闭即清空密钥。</small>
-              {image ? (
+              {modelFields}
+              {image && free ? (
+                <strong>免费模型仅支持文字，请切换到支持图片的模型。</strong>
+              ) : image ? (
                 <>
                   <label className="row">
                     <input
@@ -450,7 +411,7 @@ export function ModelDialog({
                 </>
               )}
               <small>
-                同时发送模型名{key.current?.value ? "和用于认证的密钥" : ""}
+                同时发送模型名{usesKey ? "和用于认证的密钥" : ""}
                 。取消请求无法收回已发送的内容。
               </small>
             </>
@@ -555,7 +516,9 @@ export function ModelDialog({
             <button
               className="primary"
               disabled={
-                image && (!p.image || !profile.vision || !writable(active))
+                !session ||
+                saving ||
+                (image && (!p.image || !profile.vision || !writable(active)))
               }
               onClick={prepare}
             >

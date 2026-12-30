@@ -10,6 +10,7 @@ import {
   request,
 } from "../packages/project/assistant.ts";
 import { pack, unpack } from "../packages/project/files.ts";
+import { seal, unseal } from "../packages/project/modelSettings.ts";
 
 const road = item("road", "样本", [
   { x: 0, y: 0 },
@@ -38,7 +39,7 @@ const detected = {
 };
 const vision = (items) => recognize({ items }, region);
 const profile = {
-  ...defaults[0],
+  ...defaults.custom,
   model: "text",
   endpoint: "https://service.invalid/chat",
 };
@@ -180,8 +181,8 @@ test("接口地址约束、视觉开关和两套最小载荷", () => {
   ])
     assert.throws(() => destination({ ...profile, endpoint }));
   assert.equal(
-    destination({ ...defaults[1], model: "demo" }),
-    defaults[1].endpoint,
+    destination({ ...defaults.ollama, model: "demo" }),
+    defaults.ollama.endpoint,
   );
   const image = { png: "data:image/png;base64,AAAA", area: region };
   assert.throws(() => body(profile, image));
@@ -191,7 +192,7 @@ test("接口地址约束、视觉开关和两套最小载荷", () => {
     image.png,
   );
   assert.deepEqual(
-    body({ ...defaults[1], vision: true }, image).messages[1].images,
+    body({ ...defaults.ollama, vision: true }, image).messages[1].images,
     ["AAAA"],
   );
   assert.deepEqual(body(profile, text).messages[1], {
@@ -201,6 +202,53 @@ test("接口地址约束、视觉开关和两套最小载荷", () => {
   assert(
     !JSON.stringify(body({ ...profile, vision: true }, image)).includes("area"),
   );
+});
+test("预设请求参数与自定义接口隔离，免费模型不接收认证头", async () => {
+  assert.equal(body(defaults.free, text).reasoning.enabled, false);
+  assert.equal(
+    body(defaults.deepseek, text).response_format.type,
+    "json_object",
+  );
+  assert.equal(
+    body({ ...profile, model: defaults.deepseek.model }, text).thinking,
+    undefined,
+  );
+  await assert.rejects(
+    request(defaults.free, text, "secret", new AbortController().signal),
+    /无需密钥/,
+  );
+});
+test("配置密钥不可导出，绑定接口、模型、协议及配置位置", async () => {
+  const token = crypto.randomUUID();
+  const sealed = structuredClone(await seal("custom", profile, token));
+  assert.equal(sealed.key.extractable, false);
+  assert.equal(await unseal("custom", profile, sealed), token);
+  for (const delta of [
+    { endpoint: "https://other.invalid" },
+    { model: "other" },
+    { api: "ollama" },
+  ])
+    await assert.rejects(unseal("custom", { ...profile, ...delta }, sealed));
+  await assert.rejects(unseal("ollama", profile, sealed));
+});
+test("认证失败和限额消息不回显响应正文", async (t) => {
+  let status;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response("private", { status }),
+  );
+  for (const [code, msg] of [
+    [401, "认证"],
+    [402, "额度"],
+    [429, "限额"],
+  ]) {
+    status = code;
+    await assert.rejects(
+      request(profile, text, "", new AbortController().signal),
+      (e) => e.message.includes(msg) && !e.message.includes("private"),
+    );
+  }
 });
 test("异常、拒绝、超长或夹带工具调用的返回不被接受，不回显原文", async (t) => {
   const key = crypto.randomUUID();
