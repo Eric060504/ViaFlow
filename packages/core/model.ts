@@ -1,5 +1,6 @@
 import { validatePlans, type Plan } from "./signals.ts";
 import { validateSheet, type Sheet } from "./sheet.ts";
+export const reviewThreshold = 0.8;
 export type Pt = { x: number; y: number };
 export type Kind = "road" | "label" | "junction";
 export type Layer = {
@@ -22,6 +23,7 @@ export type Item = {
   smooth: boolean;
   direction?: "none" | "forward" | "reverse" | "bidirectional";
   color?: string;
+  recognition?: { confidence: number | null; reviewed: boolean };
   hidden?: boolean;
   locked?: boolean;
 };
@@ -232,6 +234,21 @@ export function validate(p: Project) {
       (i.lanes != null && (!pos(i.lanes) || !Number.isInteger(i.lanes)))
     )
       bad();
+    if (i.recognition !== undefined) {
+      const r = i.recognition;
+      if (
+        !r ||
+        i.kind === "label" ||
+        typeof r.reviewed !== "boolean" ||
+        Object.keys(r).some((k) => k !== "confidence" && k !== "reviewed") ||
+        (r.confidence !== null &&
+          (typeof r.confidence !== "number" ||
+            !(r.confidence >= 0 && r.confidence <= 1))) ||
+        (!r.reviewed &&
+          (r.confidence === null || r.confidence < reviewThreshold))
+      )
+        bad();
+    }
     ids.add(i.id);
   }
   validatePlans(p);

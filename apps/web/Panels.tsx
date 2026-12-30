@@ -1,7 +1,7 @@
 import { BatchForm, type Preview } from "./DrawingPanels";
 import { writable } from "../../packages/core/drawing";
-import { useState, useRef, type RefObject } from "react";
-import { X, Copy, Trash2, Sparkles, ArrowUp, ChevronRight } from "lucide-react";
+import { confidenceLabel } from "../../packages/core/vision";
+import { X, Copy, Trash2 } from "lucide-react";
 import {
   ratio,
   roadColor,
@@ -10,7 +10,7 @@ import {
   type Project,
   type Item,
 } from "../../packages/core/model";
-import { command } from "../../packages/core/commands";
+
 type Core = {
   preview: Preview;
   p: Project;
@@ -247,6 +247,13 @@ export function Inspector({
               }}
             />
           )}
+          {selected.length === 1 && i.recognition && (
+            <small>
+              模型识别 · 非实测 · 原置信度{" "}
+              {confidenceLabel(i.recognition.confidence)}
+              {i.recognition.reviewed ? " · 已逐项复核" : ""}
+            </small>
+          )}
           {selected.length === 1 && i.kind === "junction" && (
             <>
               <div className="row">
@@ -366,201 +373,5 @@ export function Inspector({
         </>
       )}
     </aside>
-  );
-}
-type AIProps = Core & {
-  ids: string[];
-  say: (v: string) => void;
-  ai: RefObject<HTMLInputElement>;
-  help: boolean;
-  H: (v: boolean) => void;
-  output: () => void;
-};
-export function Assistant({
-  p,
-  preview,
-  ids,
-  commit,
-  select,
-  say,
-  ai,
-  help,
-  H,
-  output,
-}: AIProps) {
-  const [value, set] = useState(""),
-    [settings, show] = useState(false),
-    [endpoint, url] = useState(""),
-    [model, m] = useState(""),
-    [busy, start] = useState(false);
-  const key = useRef<HTMLInputElement>(null);
-  const samples = [
-    "所有道路线宽改成 8 像素",
-    "找出没有填写交通量的道路",
-    "显示 V/C",
-    "应用论文风格",
-    "导出高清图片",
-  ];
-  function apply(s: string) {
-    const r = command(p, s, ids);
-    if (r.project) {
-      if ("changed" in r)
-        preview(r.project, "修改 " + r.changed + " 条道路", r.summary);
-      else {
-        commit(r.project);
-        say(r.message + " · Ctrl+Z 撤销");
-      }
-    }
-    if (r.ids) {
-      select(r.ids);
-      say(r.message);
-    }
-    if (r.export) output();
-    set("");
-    H(false);
-  }
-  async function translate() {
-    try {
-      const u = new URL(endpoint);
-      if (
-        u.protocol !== "https:" &&
-        !["localhost", "127.0.0.1"].includes(u.hostname)
-      )
-        throw Error();
-      if (
-        !model ||
-        !value.trim() ||
-        !confirm(
-          "将发送指令正文和命令规则到 " +
-            u.origin +
-            "。不发送项目或图片。返回的指令需再次确认。",
-        )
-      )
-        return;
-      start(true);
-      const r = await fetch(u, {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.timeout(30000),
-        headers: {
-          "Content-Type": "application/json",
-          ...(key.current?.value
-            ? { Authorization: "Bearer " + key.current.value }
-            : {}),
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: "system",
-              content:
-                "仅输出最接近用户需求的一条短命令，不添加解释。支持：所有道路或选中道路的线宽改成 N，交通量改成 N，底图透明度 N%，显示名称、显示交通量、显示 V/C、应用论文风格、找出未填道路、导出图片。其余返回 不支持。",
-            },
-            { role: "user", content: value },
-          ],
-        }),
-      });
-      if (!r.ok) throw Error();
-      const s = (await r.json()).choices[0].message.content;
-      if (typeof s !== "string" || s.length > 100) throw Error();
-      set(s);
-      show(false);
-      H(true);
-      say("模型建议已填入，请核对后按回车执行");
-    } catch {
-      say("模型请求失败，请检查地址、跨域设置及模型权限");
-    } finally {
-      start(false);
-    }
-  }
-  return (
-    <form
-      className={"float assistant " + (help ? "expanded" : "")}
-      onSubmit={(e) => {
-        e.preventDefault();
-        try {
-          apply(value);
-        } catch (e) {
-          say((e as Error).message);
-          H(true);
-        }
-      }}
-    >
-      {help && (
-        <div className="suggest">
-          <h3>
-            智能编辑{" "}
-            <small>
-              {ids.length ? "已选 " + ids.length + " 个对象" : "全图"} ·
-              本地命令
-            </small>
-            <button type="button" onClick={() => H(false)}>
-              <X />
-            </button>
-          </h3>
-          {!settings ? (
-            samples.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  set(s);
-                  ai.current?.focus();
-                }}
-              >
-                {s}
-                <ChevronRight />
-              </button>
-            ))
-          ) : (
-            <>
-              <small>OpenAI 兼容接口 · 仅发送指令。密钥关闭配置即清空。</small>
-              <input
-                placeholder="完整 HTTPS 地址 …/chat/completions"
-                value={endpoint}
-                onChange={(e) => url(e.target.value)}
-              />
-              <input
-                placeholder="模型名称"
-                value={model}
-                onChange={(e) => m(e.target.value)}
-              />
-              <input
-                type="password"
-                autoComplete="off"
-                ref={key}
-                placeholder="API Key（可选）"
-              />
-              <button
-                type="button"
-                disabled={busy || !value.trim()}
-                onClick={translate}
-              >
-                {busy ? "正在解析…" : "让模型解析下方文字"}
-              </button>
-            </>
-          )}
-          <button type="button" onClick={() => show(!settings)}>
-            {settings ? "返回本地命令" : "使用自选模型…"}
-          </button>
-        </div>
-      )}
-      <div className="row">
-        <button type="button" title="智能编辑 Ctrl+K" onClick={() => H(!help)}>
-          <Sparkles />
-        </button>
-        <input
-          ref={ai}
-          aria-label="智能编辑"
-          value={value}
-          onFocus={() => H(true)}
-          onChange={(e) => set(e.target.value)}
-          placeholder={ids.length ? "编辑已选对象…" : "输入编辑指令…  Ctrl K"}
-        />
-        <button title="执行指令" disabled={!value.trim() || busy}>
-          <ArrowUp />
-        </button>
-      </div>
-    </form>
   );
 }

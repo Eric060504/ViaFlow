@@ -49,7 +49,8 @@ import {
 import { bitmap, download, pack } from "../../packages/project/files";
 import { Scene, raster, svg, thickness } from "../../packages/renderer/Scene";
 import { Logo } from "./main";
-import { Inspector, Assistant } from "./Panels";
+import { Inspector } from "./Panels";
+import { Assistant } from "./Assistant";
 import { Junction } from "./Junction";
 import { SheetWorkspace } from "./SheetWorkspace";
 import { applyPlan, removeItems, copyPlans } from "../../packages/core/signals";
@@ -561,6 +562,10 @@ export default function Editor({
       if (design || sheetOpen || e.isComposing) return;
       const k = e.key.toLowerCase(),
         ctrl = e.ctrlKey || e.metaKey;
+      if (document.querySelector("dialog.model-dialog[open]")) {
+        if (ctrl && ["s", "k", "p"].includes(k)) e.preventDefault();
+        return;
+      }
       if (review) {
         if (k === "escape") {
           e.preventDefault();
@@ -1157,7 +1162,14 @@ export default function Editor({
           />
           <Assistant
             preview={preview}
-            {...{ p, ids, commit, select, say, ai, help, H }}
+            {...{ p, ids, select, say, ai, help, H, active }}
+            applyModel={(base, next, pick) => {
+              if (current.current !== base)
+                return say("工程已变化，请重新预览");
+              commit(next);
+              select(pick);
+              say("已应用模型建议 · Ctrl+Z 撤销");
+            }}
             output={() => output("PNG")}
           />
         </>

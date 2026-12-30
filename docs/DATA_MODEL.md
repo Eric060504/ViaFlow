@@ -30,3 +30,9 @@ manifest.version 为 3。工程增加 plans 数组，旧 ZIP 与本机记录缺�
 - paper 为 A1 至 A4，landscape 表示横向，margin 为 5–30 mm 整数，font 为仿宋、黑体或宋体，titlePt 为 12–36 pt 整数。frame、legend、background、north 分别控制图框、自动图例、底图和指北针，angle 为 0–359 度整数。
 - project、title、scale、number、source、date、scope、note 是项目名称、图名、比例文字、图号、来源、日期、设计范围和说明。空白项目名随工程名，空白图名和说明随出图内容，空白日期使用本机当天。说明支持换行，最多 300 字符，其余字段限单行。比例与北向不参与坐标换算。
 - 所有版式字段在装载和保存时校验。只列出可见且已应用方案的路口。图纸只使用当前工程的绘图对象和方案，旧版 legacy 保持原样。
+
+## 0.5 识别来源
+
+沿用 manifest v3。道路与路口可选 item.recognition，存在时表示几何源自模型估计。confidence 为模型最初返回的 0–1 数值或 null，reviewed 表示导入时已逐项确认。低于 0.8 或 null 必须为已确认。高置信度可经整批预览应用，未逐项确认时记为 false。该记录不保证后续人工编辑的精度。新建的识别对象 lanes、volume、capacity 均为 null，不自动创建配时方案或推断拓扑。
+
+旧工程不补识别标记，维持原有升级和 legacy 规则。保存和重新打开时校验标记。工程不记录模型地址、密钥、请求、原始响应或未确认草稿。

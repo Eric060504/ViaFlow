@@ -24,3 +24,7 @@ packages/core/signals.ts 统一派生流向、检查冲突、计算相位时间�
 Editor 保留画布视口、选择与历史。SheetWorkspace 管理版式草稿，保存时只提交一次工程变更。packages/core/sheet.ts 校验版式并按毫米计算边界。SheetDrawing 在同一棵 SVG 中组合图框、Scene 或只读 JunctionDiagram，复用时间轴和图例分级，路口不显示选中或放行动画。以实际字体测量单元格，超宽等比缩小。
 
 屏幕缩放限定在纸张外层。打印使用动态 @page 和独立 print 样式，隐藏界面、通知及预览变换。浏览器在本机完成字体处理、分页和 PDF 写入。没有新增运行时库或远端字体请求。打印对话框可覆盖页面设置，实际输出由浏览器和打印驱动决定。
+
+## 0.5 模型与工具
+
+Assistant 默认运行本地命令。ModelDialog 独立管理授权、取消、草稿与候选工程，VisionReview 处理框选和节点修正。packages/project/assistant.ts 负责接口适配、图像重编码与请求生命周期。packages/core/commands.ts 校验工具、授权范围和本机目标，packages/core/vision.ts 映射坐标并检查复核条件。确认时 Editor 对照原工程引用后一次提交。无需新运行依赖。
