@@ -95,6 +95,7 @@ type Edge = {
   speed: number;
 };
 type Signal = {
+  offset: number;
   links: Record<string, string>;
   phases: { green: number; yellow: number; red: number; moves: string[] }[];
 };
@@ -218,6 +219,7 @@ export function generate(
     if (inbound.length !== count || outbound.length !== count)
       throw Error(marker.name + " 的连接数与方案不符");
     signals[n] = {
+      offset: plan.offset ?? 0,
       links: {},
       phases: plan.phases.map(({ green, yellow, red, moves }) => ({
         green,

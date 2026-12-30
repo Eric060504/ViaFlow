@@ -52,6 +52,7 @@ import { Scene, raster, svg, thickness } from "../../packages/renderer/Scene";
 import { Logo } from "./main";
 import { Inspector } from "./Panels";
 import { Assistant } from "./Assistant";
+import { Coordination } from "./Coordination";
 import { Junction } from "./Junction";
 import { SheetWorkspace } from "./SheetWorkspace";
 import { SumoWorkspace } from "./SumoWorkspace";
@@ -148,6 +149,7 @@ export default function Editor({
   const [snapPanel, openSnap] = useState(false);
   const [design, openDesign] = useState<{ id: string; timing: boolean }>();
   const [sheetOpen, openSheet] = useState(false);
+  const [coordOpen, openCoord] = useState(false);
   const [sumoOpen, openSumo] = useState(false);
   function showSheet() {
     M("");
@@ -562,7 +564,7 @@ export default function Editor({
   }, [p]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (design || sheetOpen || sumoOpen || e.isComposing) return;
+      if (coordOpen || design || sheetOpen || sumoOpen || e.isComposing) return;
       const k = e.key.toLowerCase(),
         ctrl = e.ctrlKey || e.metaKey;
       if (document.querySelector("dialog.model-dialog[open]")) {
@@ -688,6 +690,19 @@ export default function Editor({
   const u = 1 / scale;
   const patchRef = useRef(patch);
   patchRef.current = patch;
+  if (coordOpen)
+    return (
+      <Coordination
+        p={p}
+        selected={selected[0]?.id}
+        close={() => openCoord(false)}
+        apply={(next) => {
+          commit(next);
+          openCoord(false);
+          say("已应用干线相位差 · Ctrl+Z 整体撤销");
+        }}
+      />
+    );
   if (sumoOpen)
     return (
       <SumoWorkspace
@@ -1176,6 +1191,11 @@ export default function Editor({
             />
           )}
           <Inspector
+            coordinate={() => {
+              M("");
+              H(false);
+              openCoord(true);
+            }}
             design={(timing) => {
               M("");
               H(false);

@@ -42,3 +42,9 @@ viaflow_sumo.py 提供 CLI 与可选的同源本机页面。HTTP 检查回环 Ho
 Python 在原基准命令中按需加入 FCD 与 SaveTLSStates 记录器，仍只用标准库。packages/project/replay.ts 先读结果汇总，进入回放时再检查任务、运行输入与采集文件哈希，解析运行路网与时间戳，建立车道和受控连接映射。哈希协助发现文件混用或损坏，不能证明来源可信。packages/core/replay.ts 计算瞬时指标、时间窗和配对资格。
 
 SumoWorkspace 保留输入草稿及刚完成的结果。Replay 用一个帧索引驱动两个 ReplayMap 与曲线，离开时停止动画帧回调并释放尺寸观察器。帧数据只在回放期间留在内存。浏览器在主线程解压、解析 XML 和渲染 SVG，适用于小型工程，未实现分块流式回放。
+
+## 0.8 干线协调
+
+apps/web/Coordination.tsx 管理临时输入、时距图、文献对照与复评导出。packages/core/coordination.ts 将项目中的单一同放窗口映射为连续时间输入。optimize 计算候选，review 仅用窗口和相位差做时域复评。Editor 一次提交候选，Junction 独立预览本地周期。examples/arterial.ts 生成可下载的合成四路口工程。无运行依赖变更。
+
+packages/core/sumo.ts 将 plan.offset 写进生成任务，viaflow_sumo.py 校验后应用到静态灯控。packages/project/replay.ts 抽出静态灯控的数字 offset 和灯段时长，packages/core/replay.ts 拒绝两者混改。tests/benchmark.mjs 在求解后固定方案，独立运行四对 SUMO 样例。

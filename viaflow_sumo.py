@@ -175,6 +175,14 @@ def apply_signals(net, expected, signals):
                         duration=str(seconds),
                         state="".join(color if m else "r" for m in moves),
                     )
+        cycle = sum(int(p.get("duration")) for p in tl)
+        offset = plan.get("offset", 0)
+        require(
+            type(offset) in (int, float)
+            and 0 <= offset < cycle and round(offset, 3) == offset,
+            "无效相位差",
+        )
+        tl.set("offset", str(offset))
     return mapping
 
 
@@ -439,7 +447,7 @@ class Local(BaseHTTPRequestHandler):
             Path(__file__)
             .with_name("ViaFlow.html")
             .read_bytes()
-            .replace(b"<head>", b'<head><meta name="viaflow-local" content="0.7">', 1),
+            .replace(b"<head>", b'<head><meta name="viaflow-local" content="0.8">', 1),
             "text/html; charset=utf-8",
         )
 
@@ -449,7 +457,7 @@ class Local(BaseHTTPRequestHandler):
             not match
             or self.headers.get("Host") != self.server.host
             or self.headers.get("Origin") != "http://" + self.server.host
-            or self.headers.get("X-ViaFlow") != "0.7"
+            or self.headers.get("X-ViaFlow") != "0.8"
         ):
             self.send_error(403)
             return

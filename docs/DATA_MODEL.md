@@ -48,3 +48,9 @@ manifest 保持 v3，可选 project.sumo。未导入的工程无需新增字段�
 项目仍为 manifest v3。运行任务可选 replay，缺省开启，false 仅保留基准输出。采集结果包保留原 run.json，record.json 新增独立的 replay 对象。version 为 1，interval 是步长（秒），frames 为总步数，sha256 包含 fcd.xml 和存在时的 tls.xml。结果文件清单见 outputs。没有 replay 的历史记录走汇总路径，不推算位置。
 
 按 time / interval 校验每步序号。车辆用 lane 完整 ID 关联运行路网。受控连接由 from、fromLane、tl、linkIndex 查回进口和灯态，拒绝未知车道、重复帧、缺帧或灯位数失配。生成任务依据 edges 保留 itemId，导入任务直接用原 edge。实际渲染只读运行快照，不把另一工程的 ID 解释为当前画布对象。轨迹、图表、对照和播放器状态不随画布保存。
+
+## 0.8 首相位起点
+
+仍用 manifest v3。plans[] 可选 offset，表示首相位相对公共零时刻的起点秒数，范围 [0, 周期)，最多三位小数。缺省为 0。公共时刻 t 的本地周期秒为 (t − offset) mod 周期。单口编辑改变周期时清零，可局部撤销。复制保留起点，删除随方案移除。画布生成任务 signals[node].offset 单位一致。旧脚本可能忽略该字段，应配套使用 0.8 页面与脚本。
+
+复评 JSON version 为 0.8。input 含周期、按正向排列的路口和相邻段，start 为协调相位在本地周期内的开始秒，green 为该相位绿灯秒数，offset 为原首相位起点。links 的 out 和 back 均为正值 km/h，meters 为米。可选 demand 的 out、back 为 veh/h，headway 为秒。result 中 critical 从 1 编号，B 为等带宽未截零值，targets 为求解值，greenStarts 按关键口原红灯中心计时，offsets 为可应用的毫秒精度首相位起点，before、after 记录双向时域复评。零宽时 departure 是占位值，不能解读为有通行窗。记录单独下载，不进工程。

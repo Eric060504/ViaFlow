@@ -74,6 +74,7 @@ export function Inspector({
   panel,
   patch,
   design,
+  coordinate,
   remove,
   copy,
   commit,
@@ -83,6 +84,7 @@ export function Inspector({
   panel: string;
   selected: Item[];
   patch: (v: Partial<Item>) => void;
+  coordinate: () => void;
   design: (timing: boolean) => void;
   remove: () => void;
   copy: () => void;
@@ -266,9 +268,14 @@ export function Inspector({
               </div>
               <small>
                 {p.plans.some((x) => x.junctionId === i.id)
-                  ? "已应用方案 · 可继续编辑"
+                  ? "已应用方案 · 首相位起点 " +
+                    (p.plans.find((x) => x.junctionId === i.id)?.offset ?? 0) +
+                    " s"
                   : "从四进口示意方案开始，应用后保存"}
               </small>
+              <button className="outline" onClick={coordinate}>
+                干线协调
+              </button>
             </>
           )}
           {selected.length === 1 && i.kind === "road" && (

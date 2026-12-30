@@ -13,6 +13,7 @@ export type Conditions = {
   settings: Settings;
   version: string;
   inputs: string;
+  offsets?: { label: string; seconds: number }[];
   durations: { label: string; seconds: number }[];
 };
 export type Metric = "count" | "speed" | "halt";
@@ -61,8 +62,19 @@ export function compare(a: Conditions, b: Conditions) {
       : [label + " " + seconds + " → " + next.seconds + " s"];
   });
   if (changes.length > 1) throw Error("一次只可改变一个灯色段的时长");
+  const left = a.offsets ?? [],
+    right = b.offsets ?? [];
+  if (
+    left.length !== right.length ||
+    left.some((v, i) => v.label !== right[i].label)
+  )
+    throw Error("信号顺序不一致");
+  const shifted = left.filter((v, i) => v.seconds !== right[i].seconds);
+  if (shifted.length && changes.length)
+    throw Error("相位差与灯色时长不能同时改变");
   return (
-    (changes[0] ?? "相同输入") +
+    (changes[0] ??
+      (shifted.length ? shifted.length + " 处相位差变化" : "相同输入")) +
     (x.clear === y.clear ? "" : " · 清空时长不同，仅比较重叠帧")
   );
 }

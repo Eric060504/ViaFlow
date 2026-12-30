@@ -11,7 +11,12 @@ export type Phase = {
   red: number;
   moves: string[];
 };
-export type Plan = { junctionId: string; arms: Arm[]; phases: Phase[] };
+export type Plan = {
+  offset?: number;
+  junctionId: string;
+  arms: Arm[];
+  phases: Phase[];
+};
 export const dest = (side: number, turn: number) => (side + turn + 1) % 4;
 export const movement = (side: number, turn: number) =>
   sides[side] + turns[turn];
@@ -204,6 +209,15 @@ export function validatePlans(p: Project) {
         bad();
       ids.add(f.id);
     }
+    const t = plan.offset;
+    if (
+      t !== undefined &&
+      (!Number.isFinite(t) ||
+        t < 0 ||
+        t >= timeline(plan.phases).cycle ||
+        Math.round(t * 1000) / 1000 !== t)
+    )
+      bad();
     if (inspect(plan).length) bad();
   }
 }

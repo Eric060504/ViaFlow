@@ -59,7 +59,7 @@ const sample = () =>
 const local =
   location.hostname === "127.0.0.1" &&
   !!document.querySelector('meta[name="viaflow-local"]');
-const headers = { "X-ViaFlow": "0.7" };
+const headers = { "X-ViaFlow": "0.8" };
 const save = (bytes: Uint8Array, name: string) =>
   download(
     new Blob([bytes.slice()], { type: "application/zip" }),

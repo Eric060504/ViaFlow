@@ -215,6 +215,7 @@ export async function readReplay({ report, bytes }: Result): Promise<Replay> {
   const routes = (value("route-files") ?? "").split(","),
     extras = value("additional-files")?.split(",") ?? [];
   const inputs: string[] = [],
+    offsets: NonNullable<Conditions["offsets"]> = [],
     durations: Conditions["durations"] = [];
   for (const name of [
     "scenario.sumocfg",
@@ -241,12 +242,20 @@ export async function readReplay({ report, bytes }: Result): Promise<Replay> {
     JSON.stringify(JSON.parse(strFromU8(job))) !== JSON.stringify(settings)
   )
     throw Error("道路映射或参数与任务记录不符");
-  // Only one phase duration may differ. Keep the ordered inputs, programs and states intact.
+  // Compare offsets separately from durations. Keep programs, states and order intact.
   for (const root of [
     net,
     ...extras.map((n) => readXml(files[n], "additional")),
   ]) {
     for (const tl of root.querySelectorAll("tlLogic")) {
+      if (
+        tl.getAttribute("type") === "static" &&
+        tl.hasAttribute("offset") &&
+        /^-?\d+(\.\d+)?$/.test(attr(tl, "offset"))
+      ) {
+        offsets.push({ label: attr(tl, "id"), seconds: numeric(tl, "offset") });
+        tl.removeAttribute("offset");
+      }
       Array.from(tl.querySelectorAll("phase")).forEach((p, i) => {
         durations.push({
           label: attr(tl, "id") + " 第 " + (i + 1) + " 段",
@@ -275,6 +284,7 @@ export async function readReplay({ report, bytes }: Result): Promise<Replay> {
     counts: report.counts,
     version: report.versions.sumo,
     durations,
+    offsets,
     inputs: JSON.stringify([inputs, routes.map((n) => runtimeSHA256[n])]),
   };
 }

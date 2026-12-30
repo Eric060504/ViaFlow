@@ -1,3 +1,5 @@
+import { arterial } from "../examples/arterial.ts";
+import { coordinate } from "../packages/core/coordination.ts";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
@@ -238,4 +240,111 @@ const plain = execute("plain", job({}, { replay: false }));
 assert.equal(plain.record.replay, undefined);
 assert.deepEqual(plain.record.counts, record.counts);
 assert.deepEqual(hash(files()), before);
+const street = arterial();
+const optimal = coordinate(
+  street,
+  street.plans.map((x) => x.junctionId),
+  "东西",
+  [480, 440, 470].map((meters) => ({ meters, out: 36, back: 36 })),
+);
+assert.deepEqual(optimal.result.offsets, [0, 51, 2, 50]);
+const runStreet = (name, project, seed) => {
+  if (seed === 42) writeFileSync(dir + "/" + name + ".viaflow", pack(project));
+  const roads = roadDefaults(project).map((r) => ({ ...r, speed: 36 }));
+  const task = generate(
+    project,
+    2,
+    roads,
+    "12 E1 E2 E3 E4 E5\n12 E5r E4r E3r E2r E1r",
+    { ...defaults, seed, span: 300, clear: 600 },
+  );
+  const run = execute(name, zipText(task.files));
+  const counts = run.record.counts;
+  assert.equal(counts.arrived, 50);
+  assert.equal(counts.teleports + counts.waiting + counts.unfinished, 0);
+  const states = Array.from(
+    samples(run, "tls.xml").matchAll(
+      /<tlsState time="([^"]+)" id="([^"]+)" [^>]*state="([^"]+)"/g,
+    ),
+  );
+  assert.equal(states.length, 3600);
+  for (const [, time, id, actual] of states) {
+    const k = +id.slice(1) - 1;
+    const plan = project.plans[k];
+    let t = (+time + 100 - (plan.offset ?? 0)) % 100;
+    const phase = plan.phases.find((f) => {
+      if (t < f.green + f.yellow + f.red) return true;
+      t -= f.green + f.yellow + f.red;
+    });
+    const color =
+      t < phase.green ? "G" : t < phase.green + phase.yellow ? "y" : "r";
+    const expected = run.record.linkIndex[id]
+      .map((l) =>
+        phase.moves.includes(task.signals[id].links[l]) ? color : "r",
+      )
+      .join("");
+    assert.equal(
+      actual,
+      expected,
+      id +
+        " t=" +
+        time +
+        " offset=" +
+        (plan.offset ?? 0) +
+        " got " +
+        actual +
+        " expected " +
+        expected,
+    );
+  }
+  const trips = Array.from(
+    samples(run, "trips.xml").matchAll(
+      /<tripinfo [^>]*duration="([^"]+)"[^>]*waitingTime="([^"]+)"[^>]*timeLoss="([^"]+)"/g,
+    ),
+  );
+  assert.equal(trips.length, 50);
+  const mean = [1, 2, 3].map((i) =>
+    Number(
+      (trips.reduce((s, m) => s + Number(m[i]), 0) / trips.length).toFixed(5),
+    ),
+  );
+  const ids = Array.from(
+    samples(run, "trips.xml").matchAll(/<tripinfo id="([^"]+)"/g),
+    (m) => m[1],
+  ).sort();
+  assert.equal(new Set(ids).size, 50);
+  console.log(name, "mean duration, waiting, timeLoss (s)", mean);
+  return { ...run, mean, ids };
+};
+// Optimize once, then evaluate independent paired runs without reselection.
+const pairs = [42, 101, 202, 303].map((seed) => {
+  const suffix = seed === 42 ? "" : "-" + seed;
+  const a = runStreet("arterial" + suffix, street, seed),
+    b = runStreet("coordinated" + suffix, optimal.next, seed);
+  assert.deepEqual(a.ids, b.ids);
+  assert.deepEqual(a.record.versions, b.record.versions);
+  assert.equal(a.record.settings.seed, seed);
+  assert.equal(b.record.settings.seed, seed);
+  assert.equal(
+    a.record.runtimeSHA256["routes0.xml"],
+    b.record.runtimeSHA256["routes0.xml"],
+  );
+  const strip = (r) =>
+    samples(r, "road.net.xml").replace(/offset="[^"]+"/g, "");
+  assert.equal(strip(a), strip(b));
+  return { seed, before: a.mean, after: b.mean };
+});
+writeFileSync(
+  dir + "/coordination.json",
+  JSON.stringify(
+    {
+      metrics: ["duration_s", "waitingTime_s", "timeLoss_s"],
+      input: optimal.input,
+      result: optimal.result,
+      pairs,
+    },
+    null,
+    2,
+  ),
+);
 console.log("SUMO benchmark passed");

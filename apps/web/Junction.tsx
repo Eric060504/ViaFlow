@@ -87,6 +87,8 @@ export function Junction({ project, junction, timing, cancel, apply }: Props) {
   function edit(next: Plan, id = current.id) {
     back([...past.slice(-79), plan]);
     forward([]);
+    if (next.offset && timeline(next.phases).cycle !== line.cycle)
+      next = { ...next, offset: 0 };
     set(next);
     focus(id, next);
   }
@@ -357,6 +359,22 @@ export function Junction({ project, junction, timing, cancel, apply }: Props) {
                   新增相位
                 </button>
               </div>
+              {initial.offset ? (
+                <div className="row">
+                  <small>
+                    首相位起点 {plan.offset} s ·
+                    本页按本地周期预览，改变周期清零
+                  </small>
+                  {!!plan.offset && (
+                    <button
+                      className="outline"
+                      onClick={() => edit({ ...plan, offset: 0 })}
+                    >
+                      清零
+                    </button>
+                  )}
+                </div>
+              ) : null}
               <div className="phase-list">
                 {line.spans.map(({ phase: f, start, end }, i) => (
                   <button
