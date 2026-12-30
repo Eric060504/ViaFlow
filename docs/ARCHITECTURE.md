@@ -18,3 +18,9 @@ Web 使用 React、TypeScript、Vite。apps/web 管理视口、命令和交互�
 Editor 保留画布状态和工程历史，进入 Junction 时停用画布快捷键。Junction 管理独立草稿、局部历史、所选进口与播放秒数，JunctionDiagram 只绘制示意图。应用时提交一次工程修改，随后沿用本机保存流程。切换视图不会写入中间状态。早期版本的画布 Scene 和图像导出仍使用绘图对象。
 
 packages/core/signals.ts 统一派生流向、检查冲突、计算相位时间段、维护复制与删除关系。应用、打开及下载工程都校验已存方案。回归入口为 tests/signals.test.mjs 和 tests/phase3.mjs。
+
+## 0.4 排版与打印
+
+Editor 保留画布视口、选择与历史。SheetWorkspace 管理版式草稿，保存时只提交一次工程变更。packages/core/sheet.ts 校验版式并按毫米计算边界。SheetDrawing 在同一棵 SVG 中组合图框、Scene 或只读 JunctionDiagram，复用时间轴和图例分级，路口不显示选中或放行动画。以实际字体测量单元格，超宽等比缩小。
+
+屏幕缩放限定在纸张外层。打印使用动态 @page 和独立 print 样式，隐藏界面、通知及预览变换。浏览器在本机完成字体处理、分页和 PDF 写入。没有新增运行时库或远端字体请求。打印对话框可覆盖页面设置，实际输出由浏览器和打印驱动决定。

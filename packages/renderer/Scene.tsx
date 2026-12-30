@@ -63,26 +63,31 @@ function Direction({ i, p }: { i: Item; p: Project }) {
     </>
   );
 }
+export function legendLabels(p: Project) {
+  return [
+    "< " + p.limits[0],
+    ...p.limits.slice(1).map((a, j) => p.limits[j] + " – " + a),
+    "≥ " + p.limits[3],
+    "无数据",
+  ];
+}
 export const Scene = memo(function Scene({
   p,
   small = false,
+  font = "Microsoft YaHei, sans-serif",
 }: {
   p: Project;
   small?: boolean;
+  font?: string;
 }) {
   const groups = groupLayers(p).filter((g) => !g.layer.hidden);
   const hasRoad = groups.some((g) =>
     g.items.some((i) => i.kind === "road" && !i.hidden),
   );
   const s = Math.min(p.w / 1200, p.h / 760);
-  const limits = [
-    "< " + p.limits[0],
-    ...p.limits.slice(1).map((a, j) => p.limits[j] + " – " + a),
-    "≥ " + p.limits[3],
-    "无数据",
-  ];
+  const limits = legendLabels(p);
   return (
-    <g pointerEvents="none" fontFamily="Microsoft YaHei, sans-serif">
+    <g pointerEvents="none" fontFamily={font}>
       <rect width={p.w} height={p.h} fill="#fff" />
       {p.image && (
         <image

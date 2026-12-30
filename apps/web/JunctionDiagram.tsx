@@ -41,14 +41,14 @@ export function JunctionDiagram({
   plan: Plan;
   flows: Movement[];
   selected: number;
-  choose: (n: number) => void;
+  choose?: (n: number) => void;
   light?: string;
   errors: string[];
 }) {
   const ink = light === "黄灯" ? "#eaa209" : light ? "#06976a" : "#2563eb";
   return (
     <svg
-      className="junction-map"
+      className={choose ? "junction-map" : undefined}
       viewBox="-350 -350 700 700"
       aria-label="路口渠化与放行示意图"
     >
@@ -87,9 +87,9 @@ export function JunctionDiagram({
             key={s}
             transform={"rotate(" + s * 90 + ")"}
             onClick={() => {
-              if (!light) choose(s);
+              if (!light) choose?.(s);
             }}
-            style={{ cursor: light ? "default" : "pointer" }}
+            style={{ cursor: light || !choose ? "default" : "pointer" }}
           >
             {n > 0 && (
               <>

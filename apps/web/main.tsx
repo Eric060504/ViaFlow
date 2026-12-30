@@ -213,7 +213,7 @@ function Home({
                           open(
                             p === data
                               ? p
-                              : { ...p, id: uid(), name: p.name + " · 0.3" },
+                              : { ...p, id: uid(), name: p.name + " · 0.4" },
                           );
                         })
                         .catch(fail)
@@ -323,7 +323,7 @@ function App() {
       say("");
       change(data);
       if (data.legacy)
-        say("原版配时已原样保留。可选中路口另建 0.3 方案");
+        say("原版配时已原样保留。可选中路口另建配时方案");
     } catch (e) {
       fail(e);
     }

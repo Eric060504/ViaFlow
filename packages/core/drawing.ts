@@ -18,6 +18,19 @@ export function editable(p: Project) {
     writable(layer) ? items.filter(writable) : [],
   );
 }
+export function sheetContent(p: Project) {
+  const visible = groupLayers(p).flatMap(({ layer, items }) =>
+    layer.hidden ? [] : items.filter((i) => !i.hidden),
+  );
+  const plans = new Map(p.plans.map((plan) => [plan.junctionId, plan]));
+  return {
+    roads: visible.some((i) => i.kind === "road" && !i.color),
+    junctions: visible.flatMap((i) => {
+      const plan = plans.get(i.id);
+      return plan ? [{ name: i.name, plan }] : [];
+    }),
+  };
+}
 export function reorder(p: Project, id: string, step: 1 | -1) {
   const layers = p.layers.slice(),
     j = layers.findIndex((l) => l.id === id);

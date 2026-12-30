@@ -1,0 +1,231 @@
+.sheet-space {
+  height: 100dvh;
+  display: grid;
+  grid-template: 56px minmax(0, 1fr) / minmax(0, 1fr) 304px;
+  background: var(--canvas);
+}
+.sheet-bar,
+.sheet-tools,
+.sheet-checks,
+.sheet-orient {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sheet-bar {
+  grid-column: 1/-1;
+  padding: 0 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.sheet-bar strong {
+  font-size: 16px;
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
+  margin-right: auto;
+}
+.sheet-view {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 46px;
+  min-height: 0;
+}
+.sheet-scroll {
+  overflow: auto;
+}
+.sheet-stage {
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.sheet-fit {
+  box-shadow:
+    0 1px 4px #12264322,
+    0 9px 32px #162c501a;
+  background: white;
+}
+.sheet-paper {
+  color-scheme: light;
+  display: block;
+  width: 100%;
+  height: 100%;
+  --text: #182f41;
+  --panel: #fff;
+  --gray: #456077;
+  --line: #8c9fb1;
+  --map: #bdcbd6;
+  pointer-events: none;
+}
+.sheet-tools {
+  justify-content: center;
+  font-size: 13px;
+  gap: 4px;
+  color: var(--gray);
+  padding-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-tools span {
+  padding-right: 14px;
+  border-right: 1px solid var(--line);
+}
+.sheet-tools button {
+  padding: 6px 9px;
+}
+.sheet-tools button:hover:not(:disabled) {
+  background: var(--panel);
+}
+.sheet-options {
+  overflow: auto;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  padding: 18px 20px;
+}
+.sheet-options section {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: 18px;
+}
+.sheet-options section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.sheet-options h3 {
+  font-size: 15px;
+}
+.sheet-options .sheet-field {
+  display: grid;
+  grid-template-columns: 100%;
+}
+.sheet-options .sheet-field select {
+  width: 100%;
+}
+.sheet-options textarea {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--page);
+  resize: vertical;
+}
+.sheet-options label input:not([type]),
+.sheet-options label select {
+  width: 68%;
+}
+.sheet-options label.sheet-field select {
+  width: 100%;
+}
+.sheet-options input,
+.sheet-options select {
+  padding: 6px 9px;
+  font-size: 13px;
+}
+.sheet-options input[type="range"] {
+  padding: 0;
+  flex: 1;
+  margin: 0 4px;
+  cursor: pointer;
+}
+.sheet-options output {
+  width: 46px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-orient {
+  padding: 3px;
+  background: var(--page);
+  border-radius: 9px;
+  gap: 3px;
+  border: 1px solid var(--line);
+}
+.sheet-orient button {
+  flex: 1;
+  font-size: 13px;
+  padding: 6px;
+}
+.sheet-orient button[aria-pressed="true"] {
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--blue);
+  font-weight: 600;
+}
+.sheet-checks {
+  gap: 14px;
+  padding-top: 4px;
+}
+.sheet-checks label {
+  gap: 6px;
+  cursor: pointer;
+}
+.sheet-checks input {
+  margin: 0;
+}
+.sheet-options small {
+  display: block;
+  line-height: 1.7;
+}
+.sheet-options > small {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+@media screen and (max-width: 730px) {
+  .sheet-space {
+    grid-template: 52px minmax(0, 1fr) minmax(0, 43dvh) / minmax(0, 1fr);
+  }
+  .sheet-bar {
+    padding: 0 8px;
+    gap: 3px;
+    justify-content: space-between;
+  }
+  .sheet-bar strong {
+    display: none;
+  }
+  .sheet-bar button {
+    font-size: 13px;
+    padding: 7px;
+    gap: 4px;
+  }
+  .sheet-options {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .sheet-view {
+    grid-template-rows: minmax(0, 1fr) 36px;
+  }
+  .sheet-tools {
+    padding-bottom: 6px;
+  }
+}
+@media print {
+  body:has(.sheet-space) {
+    background: white;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .app:has(.sheet-space) > :not(.sheet-space),
+  .sheet-bar,
+  .sheet-tools,
+  .sheet-options {
+    display: none !important;
+  }
+  .sheet-space,
+  .sheet-view,
+  .sheet-scroll,
+  .sheet-stage,
+  .sheet-fit {
+    display: block;
+    container-type: normal;
+    overflow: visible;
+    width: auto !important;
+    height: auto !important;
+    aspect-ratio: auto !important;
+    background: transparent;
+    box-shadow: none;
+  }
+  .sheet-paper {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+}

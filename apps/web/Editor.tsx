@@ -29,6 +29,7 @@ import {
   Save,
   FileImage,
   FileCode2,
+  Printer,
   SunMoon,
   Magnet,
   Check,
@@ -50,6 +51,7 @@ import { Scene, raster, svg, thickness } from "../../packages/renderer/Scene";
 import { Logo } from "./main";
 import { Inspector, Assistant } from "./Panels";
 import { Junction } from "./Junction";
+import { SheetWorkspace } from "./SheetWorkspace";
 import { applyPlan, removeItems, copyPlans } from "../../packages/core/signals";
 const tools = [
   ["选择与移动", "V", MousePointer2],
@@ -142,6 +144,12 @@ export default function Editor({
   }>();
   const [snapPanel, openSnap] = useState(false);
   const [design, openDesign] = useState<{ id: string; timing: boolean }>();
+  const [sheetOpen, openSheet] = useState(false);
+  function showSheet() {
+    M("");
+    space.current = false;
+    openSheet(true);
+  }
   const choosing = tool === 1 || tool === 4 || tool === 2 || tool === 3;
   function applyPreview() {
     if (!review) return;
@@ -550,7 +558,7 @@ export default function Editor({
   }, [p]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (design || e.isComposing) return;
+      if (design || sheetOpen || e.isComposing) return;
       const k = e.key.toLowerCase(),
         ctrl = e.ctrlKey || e.metaKey;
       if (review) {
@@ -563,6 +571,12 @@ export default function Editor({
       if (drag.current) {
         if (k === "escape") cancelDrag();
         if (ctrl) e.preventDefault();
+        return;
+      }
+      if (ctrl && k === "p") {
+        e.preventDefault();
+        if (e.target instanceof HTMLInputElement) e.target.blur();
+        showSheet();
         return;
       }
       if (ctrl && k === "s") {
@@ -666,6 +680,19 @@ export default function Editor({
   const u = 1 / scale;
   const patchRef = useRef(patch);
   patchRef.current = patch;
+  if (sheetOpen)
+    return (
+      <SheetWorkspace
+        p={p}
+        close={() => openSheet(false)}
+        save={(sheet, download) => {
+          const next = p.sheet === sheet ? p : { ...p, sheet };
+          commit(next);
+          if (download) output("工程", next);
+          else say("版式已应用到工程 · 返回画布后可撤销");
+        }}
+      />
+    );
   if (design)
     return (
       <Junction
@@ -1001,6 +1028,10 @@ export default function Editor({
             </button>
             {menu === "export" && (
               <div className="float menu">
+                <button title="图纸排版 · Ctrl+P" onClick={showSheet}>
+                  <Printer />
+                  图纸排版与 PDF
+                </button>
                 <button onClick={() => output("PNG")}>
                   <FileImage />
                   高清 PNG

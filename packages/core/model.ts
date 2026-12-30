@@ -1,4 +1,5 @@
 import { validatePlans, type Plan } from "./signals.ts";
+import { validateSheet, type Sheet } from "./sheet.ts";
 export type Pt = { x: number; y: number };
 export type Kind = "road" | "label" | "junction";
 export type Layer = {
@@ -42,6 +43,7 @@ export type Project = {
   layers: Layer[];
   items: Item[];
   plans: Plan[];
+  sheet?: Sheet;
   capacity: number;
   limits: number[];
   palette: keyof typeof palettes;
@@ -233,6 +235,7 @@ export function validate(p: Project) {
     ids.add(i.id);
   }
   validatePlans(p);
+  if (p.sheet !== undefined) validateSheet(p.sheet);
   return p;
 }
 export function migrate(raw: any, name: string) {
