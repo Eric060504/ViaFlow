@@ -213,7 +213,7 @@ function Home({
                           open(
                             p === data
                               ? p
-                              : { ...p, id: uid(), name: p.name + " · 0.5" },
+                              : { ...p, id: uid(), name: p.name + " · 0.6" },
                           );
                         })
                         .catch(fail)

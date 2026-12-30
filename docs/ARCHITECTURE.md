@@ -28,3 +28,9 @@ Editor 保留画布视口、选择与历史。SheetWorkspace 管理版式草稿�
 ## 0.5 模型与工具
 
 Assistant 默认运行本地命令。ModelDialog 独立管理授权、取消、草稿与候选工程，VisionReview 处理框选和节点修正。packages/project/assistant.ts 负责接口适配、图像重编码与请求生命周期。packages/core/commands.ts 校验工具、授权范围和本机目标，packages/core/vision.ts 映射坐标并检查复核条件。确认时 Editor 对照原工程引用后一次提交。无需新运行依赖。
+
+## 0.6 SUMO
+
+SumoWorkspace 隔离预览、任务与结果。packages/project/sumo.ts 读取 ZIP 与 XML 并转绘，packages/core/sumo.ts 校验标定、拓扑、车道连接、相位和发车路径。Editor 在添加图层时提交一次历史。运行参数和结果不进缓存。构建时打包示例与脚本源码，离线文件不自动启动进程。
+
+viaflow_sumo.py 提供 CLI 与可选的同源本机页面。HTTP 检查回环 Host、Origin 和专用请求头，按 UUID 取消。浏览器卸载工作区时请求中断并忽略迟到响应。只执行固定工具与参数，输入按允许的 XML 类型重建到独立目录，不直接解压用户路径或执行源配置。服务完成后清理目录，命令行保留目录。该进程以当前用户运行，未做操作系统级沙箱，请仅运行可信的本地工程。

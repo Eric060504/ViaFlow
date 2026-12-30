@@ -30,6 +30,7 @@ import {
   FileImage,
   FileCode2,
   Printer,
+  Network,
   SunMoon,
   Magnet,
   Check,
@@ -53,6 +54,7 @@ import { Inspector } from "./Panels";
 import { Assistant } from "./Assistant";
 import { Junction } from "./Junction";
 import { SheetWorkspace } from "./SheetWorkspace";
+import { SumoWorkspace } from "./SumoWorkspace";
 import { applyPlan, removeItems, copyPlans } from "../../packages/core/signals";
 const tools = [
   ["选择与移动", "V", MousePointer2],
@@ -146,6 +148,7 @@ export default function Editor({
   const [snapPanel, openSnap] = useState(false);
   const [design, openDesign] = useState<{ id: string; timing: boolean }>();
   const [sheetOpen, openSheet] = useState(false);
+  const [sumoOpen, openSumo] = useState(false);
   function showSheet() {
     M("");
     space.current = false;
@@ -559,7 +562,7 @@ export default function Editor({
   }, [p]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (design || sheetOpen || e.isComposing) return;
+      if (design || sheetOpen || sumoOpen || e.isComposing) return;
       const k = e.key.toLowerCase(),
         ctrl = e.ctrlKey || e.metaKey;
       if (document.querySelector("dialog.model-dialog[open]")) {
@@ -685,6 +688,18 @@ export default function Editor({
   const u = 1 / scale;
   const patchRef = useRef(patch);
   patchRef.current = patch;
+  if (sumoOpen)
+    return (
+      <SumoWorkspace
+        p={p}
+        close={() => openSumo(false)}
+        apply={(next) => {
+          commit(next);
+          openSumo(false);
+          say("已添加 SUMO 图层与原件 · Ctrl+Z 整体撤销");
+        }}
+      />
+    );
   if (sheetOpen)
     return (
       <SheetWorkspace
@@ -1036,6 +1051,16 @@ export default function Editor({
                 <button title="图纸排版 · Ctrl+P" onClick={showSheet}>
                   <Printer />
                   图纸排版与 PDF
+                </button>
+                <button
+                  onClick={() => {
+                    M("");
+                    space.current = false;
+                    openSumo(true);
+                  }}
+                >
+                  <Network />
+                  SUMO 双向工程
                 </button>
                 <button onClick={() => output("PNG")}>
                   <FileImage />

@@ -226,7 +226,13 @@ export function removeItems(p: Project, ids: Set<string>) {
         p.items.find((i) => i.id === owner.junctionId)?.name +
         "」渠化中解除道路关联",
     );
-  return { ...p, items: p.items.filter((i) => !ids.has(i.id)), plans };
+  const next = { ...p, items: p.items.filter((i) => !ids.has(i.id)), plans };
+  if (p.sumo)
+    next.sumo = {
+      ...p.sumo,
+      links: p.sumo.links.filter((l) => !ids.has(l.itemId)),
+    };
+  return next;
 }
 export function copyPlans(p: Project, ids: Map<string, string>) {
   return p.plans

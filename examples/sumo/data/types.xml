@@ -1,0 +1,4 @@
+<routes>
+    <vType id="car" vClass="passenger" length="4.8" maxSpeed="16"/>
+    <route id="through" edges="W E"/>
+</routes>

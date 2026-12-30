@@ -36,3 +36,9 @@ manifest.version 为 3。工程增加 plans 数组，旧 ZIP 与本机记录缺�
 沿用 manifest v3。道路与路口可选 item.recognition，存在时表示几何源自模型估计。confidence 为模型最初返回的 0–1 数值或 null，reviewed 表示导入时已逐项确认。低于 0.8 或 null 必须为已确认。高置信度可经整批预览应用，未逐项确认时记为 false。该记录不保证后续人工编辑的精度。新建的识别对象 lanes、volume、capacity 均为 null，不自动创建配时方案或推断拓扑。
 
 旧工程不补识别标记，维持原有升级和 legacy 规则。保存和重新打开时校验标记。工程不记录模型地址、密钥、请求、原始响应或未确认草稿。
+
+## 0.6 SUMO 原件
+
+manifest 保持 v3，可选 project.sumo。未导入的工程无需新增字段。entry 为包内入口，archive 为所选 ZIP 的 Base64，目录导入时先压缩，meters 是每画布像素的米数。links 中 itemId 引用绘图道路，edge 为原始 SUMO ID，speed 为首车道 km/h。两个 ID 在映射中各自唯一。删除道路解除对应映射，复制物没有原件身份，原包始终不随画布变化。
+
+任务参数、过程与结果独立于 .viaflow。生成任务 run.json 中 edges 按 itemId 追溯绘图对象，正反向可对应同一对象。signals 按节点记录车道对与放行流向，record.json 的 linkIndex 数组按真实灯位顺序列出车道对。时间窗按预热、评价、清空排序。具体单位和转换边界见 [SUMO](SUMO.md)。

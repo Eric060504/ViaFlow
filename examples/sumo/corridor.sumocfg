@@ -1,0 +1,8 @@
+<configuration>
+    <input>
+        <net-file value="data/road.net.xml"/>
+        <route-files value="data/types.xml,data/trips.rou.xml"/>
+        <additional-files value="./data/zone.add.xml"/>
+    </input>
+    <time><end value="180"/></time>
+</configuration>

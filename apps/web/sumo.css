@@ -1,0 +1,289 @@
+.sumo {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+}
+.sumo header {
+  padding: 0 20px;
+  height: 60px;
+  flex: none;
+}
+.sumo header strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+}
+.sumo header strong svg {
+  color: var(--blue);
+  width: 20px;
+}
+.sumo-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 410px;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+.sumo-stage {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 22px;
+}
+.sumo-title,
+.sumo-actions,
+.sumo footer,
+.sumo-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sumo-title {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.sumo-map,
+.sumo-empty {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(var(--line) 1px, transparent 1px) center/20px 20px,
+    var(--panel);
+}
+.sumo-map g {
+  cursor: pointer;
+}
+.sumo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.sumo-empty > svg {
+  color: var(--blue);
+}
+.sumo-record {
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.sumo-record > div + div {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+.sumo-record > div + div b {
+  display: block;
+  font-size: 22px;
+}
+.sumo aside {
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sumo fieldset {
+  border: none;
+  padding: 18px 20px 0;
+  margin: 0;
+  min-width: 0;
+}
+.sumo-switch {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  box-shadow:
+    0 -18px var(--panel),
+    0 5px var(--panel);
+  padding: 4px;
+  background: var(--page);
+  border-radius: 10px;
+}
+.sumo-switch button {
+  flex: 1;
+}
+.sumo-switch button.on {
+  background: var(--panel);
+  box-shadow: 0 1px 4px #14203518;
+  font-weight: 600;
+}
+.sumo aside section {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.app:has(.sumo) .toast {
+  display: none;
+}
+.sumo aside [role="alert"] {
+  scroll-margin: 75px 0 95px;
+}
+.sumo h3 {
+  font-size: 14px;
+  margin: 0 0 10px;
+}
+.sumo p,
+.sumo-help,
+.sumo label,
+.sumo details {
+  font-size: 13px;
+  color: var(--gray);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.sumo p {
+  margin: 10px 0 14px;
+}
+.sumo label {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 12px;
+}
+.sumo label input:not([type="checkbox"]),
+.sumo label select {
+  width: 100%;
+}
+.sumo .sumo-agree {
+  justify-content: flex-start;
+}
+.sumo textarea {
+  background: var(--page);
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--text);
+  resize: vertical;
+}
+.sumo .sumo-agree {
+  flex-direction: row;
+  gap: 8px;
+  align-items: flex-start;
+}
+.sumo-agree input {
+  flex: none;
+  margin-top: 4px;
+}
+.sumo .outline {
+  border: 1px solid var(--line);
+}
+.sumo-list {
+  max-height: 180px;
+  overflow: auto;
+  margin: 0 0 14px;
+}
+.sumo-list > button,
+.sumo-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 5px 2px;
+}
+.sumo-list > button span,
+.sumo-list > div button {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
+  text-align: left;
+}
+.sumo-list input {
+  width: 80px;
+}
+.sumo-list > div.on,
+.sumo-help {
+  background: var(--page);
+}
+.sumo-help {
+  padding: 12px;
+  border-radius: 8px;
+}
+.sumo-help button {
+  color: var(--blue);
+  padding: 5px 0;
+}
+.sumo-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 10px;
+}
+.sumo summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.sumo pre {
+  max-height: 150px;
+  overflow: auto;
+}
+.sumo [role="alert"] {
+  color: var(--text);
+  border-left: 3px solid #ef9535;
+  padding: 6px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+  font-size: 13px;
+}
+.sumo footer {
+  background: var(--panel);
+  padding: 14px 18px;
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  justify-content: flex-end;
+  box-shadow: 0 -1px var(--line);
+}
+@media (max-width: 800px) {
+  .sumo {
+    overflow: auto;
+    display: block;
+  }
+  .sumo header {
+    padding: 0 8px;
+  }
+  .sumo header strong {
+    font-size: 14px;
+  }
+  .sumo-grid {
+    display: block;
+  }
+  .sumo-stage {
+    padding: 12px;
+    gap: 8px;
+  }
+  .sumo-map,
+  .sumo-empty {
+    flex: none;
+    height: 28vh;
+  }
+  .sumo aside {
+    overflow: visible;
+  }
+  .sumo-record > div + div {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .sumo header strong svg {
+    display: none;
+  }
+  .sumo fieldset {
+    padding: 12px 14px 0;
+  }
+}

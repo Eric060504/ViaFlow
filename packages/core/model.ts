@@ -1,5 +1,6 @@
 import { validatePlans, type Plan } from "./signals.ts";
 import { validateSheet, type Sheet } from "./sheet.ts";
+import { validateSource, type Source } from "./sumo.ts";
 export const reviewThreshold = 0.8;
 export type Pt = { x: number; y: number };
 export type Kind = "road" | "label" | "junction";
@@ -46,6 +47,7 @@ export type Project = {
   items: Item[];
   plans: Plan[];
   sheet?: Sheet;
+  sumo?: Source;
   capacity: number;
   limits: number[];
   palette: keyof typeof palettes;
@@ -253,6 +255,7 @@ export function validate(p: Project) {
   }
   validatePlans(p);
   if (p.sheet !== undefined) validateSheet(p.sheet);
+  if (p.sumo !== undefined) validateSource(p);
   return p;
 }
 export function migrate(raw: any, name: string) {
