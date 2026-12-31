@@ -9,6 +9,7 @@ import {
   type Grant,
 } from "../../packages/core/commands";
 import { writable } from "../../packages/core/drawing";
+import { traceMap } from "../../packages/core/map-trace";
 import {
   addDrafts,
   reviewable,
@@ -18,7 +19,9 @@ import {
 } from "../../packages/core/vision";
 import {
   crop,
+  cropCanvas,
   freeVision,
+  hordeVision,
   destination,
   request,
   type Payload,
@@ -84,6 +87,10 @@ export function ModelDialog({
   const [drafts, update] = useState<Draft[]>([]),
     [current, choose] = useState(0);
   const [result, preview] = useState<Proposal>();
+  const [original, compare] = useState(false);
+  // Preserve the complete previous draft (including user edits) when switching.
+  const [beforeTrace, remember] = useState<Draft[]>();
+  const traced = beforeTrace !== undefined;
   const ref = useRef<HTMLDialogElement>(null);
   const {
     modelFields,
@@ -95,7 +102,10 @@ export function ModelDialog({
     getToken,
     usesKey,
   } = useModelSettings(session, setSession, warn);
-  const profile = free && image ? freeVision : configured;
+  const [community, chooseCommunity] = useState(false);
+  const profile =
+    free && image ? (community ? hordeVision : freeVision) : configured;
+  const horde = profile === hordeVision;
   const job = useRef<AbortController>();
   const reviewing = drafts.length > 0;
   const count = drafts.filter(pending).length;
@@ -133,6 +143,46 @@ export function ModelDialog({
         ?.querySelector('[role="alert"]')
         ?.scrollIntoView({ block: "nearest" });
   }, [error, changing]);
+  async function trace() {
+    if (!p.image || !writable(active) || busy) return;
+    const token = new AbortController();
+    job.current = token;
+    wait(true);
+    warn("");
+    try {
+      const canvas = await cropCanvas(p, area);
+      if (token.signal.aborted) return;
+      const { width, height } = canvas;
+      const { data } = canvas
+        .getContext("2d")!
+        .getImageData(0, 0, width, height);
+      const roads = traceMap(data, width, height, area);
+      if (!roads.length)
+        throw Error("未找到连续的彩色道路，请检查框选范围或试用模型识别。");
+      const nodes = drafts.filter((d) => d.kind === "junction");
+      if (roads.length + nodes.length > 40)
+        throw Error("合计超过 40 项，请缩小范围。");
+      remember(drafts);
+      update([
+        ...roads,
+        ...nodes.map((d) => ({ ...d, confidence: null, reviewed: false })),
+      ]);
+      compare(false);
+      choose(0);
+    } catch (e) {
+      if (!token.signal.aborted)
+        warn(e instanceof DOMException ? "底图无法读取" : (e as Error).message);
+    } finally {
+      if (!token.signal.aborted) wait(false);
+    }
+  }
+  function restoreDraft() {
+    update(beforeTrace ?? []);
+    remember(undefined);
+    warn("");
+    compare(false);
+    choose(0);
+  }
   async function prepare() {
     warn("");
     consent(false);
@@ -169,13 +219,21 @@ export function ModelDialog({
       const answer = await request(
         profile,
         send.input,
-        await getToken(),
+        free ? "" : await getToken(),
         token.signal,
+        horde ? 240000 : undefined,
       );
       if (token.signal.aborted) return;
       if ("png" in send.input) {
         const checked = reviewable(answer, send.input.area);
-        update(checked.drafts);
+        compare(false);
+        // Community nodes sometimes return high-confidence crossings on
+        // parallel streets. Keep their confidence visible, but require review.
+        update(
+          checked.drafts.map((d) =>
+            horde && d.kind === "junction" ? { ...d, requireReview: true } : d,
+          ),
+        );
         report(
           checked.issues.length
             ? "已保留 " +
@@ -217,7 +275,10 @@ export function ModelDialog({
         ...r,
         targets: r.selection,
         title: "添加 " + drafts.length + " 个对象",
-        summary: "图层 · " + active.name + " / 模型识别，非实测",
+        summary:
+          "图层 · " +
+          active.name +
+          (traced ? " / 配色描线，非实测" : " / 模型识别，非实测"),
       });
       warn("");
     } catch (e) {
@@ -249,7 +310,9 @@ export function ModelDialog({
         <b>{caption}</b>
         {!changing && (
           <small title={profile.model}>
-            {protocol} · {profile.model}
+            {traced
+              ? "配色描线 · 未发送新请求"
+              : protocol + " · " + profile.model}
           </small>
         )}
         <button aria-label="关闭模型助手" onClick={exit}>
@@ -261,6 +324,8 @@ export function ModelDialog({
           {image && !result ? (
             send && "png" in send.input ? (
               <img src={send.input.png} alt="实际发送的底图范围" />
+            ) : reviewing && original ? (
+              <img src={p.image} alt="识别前原图" />
             ) : (
               <VisionMap
                 {...{ p, drafts, current, choose, area, update }}
@@ -274,15 +339,25 @@ export function ModelDialog({
               <Scene p={shown} />
             </svg>
           )}
-          <small>
-            {image && !result
-              ? send
-                ? "实际发送的 PNG"
-                : reviewing
-                  ? "拖动节点修正位置 · 画幅坐标"
+          {reviewing && !result ? (
+            <div className="row">
+              <button
+                aria-pressed={original}
+                onClick={() => compare(!original)}
+              >
+                {original ? "返回识别结果" : "对比原图"}
+              </button>
+              <small>{original ? "已隐藏识别线条" : "拖动节点修正位置"}</small>
+            </div>
+          ) : (
+            <small>
+              {image && !result
+                ? send
+                  ? "实际发送的 PNG"
                   : "在底图上拖动框选发送区域"
-              : "本机画布 · 不随指令发送"}
-          </small>
+                : "本机画布 · 不随指令发送"}
+            </small>
+          )}
         </div>
         <section>
           <div hidden={!changing}>
@@ -330,7 +405,25 @@ export function ModelDialog({
                       onChange={(e) => edit(e.target.value)}
                     />
                   </label>
-                  {free || session?.slot === "deepseek" ? (
+                  {free ? (
+                    <label>
+                      免费视觉模型
+                      <select
+                        value={community ? "qwen" : "particle"}
+                        onChange={(e) =>
+                          chooseCommunity(e.target.value === "qwen")
+                        }
+                      >
+                        <option value="particle">Particle-1 · Kilo</option>
+                        <option value="qwen">Qwen4 35B · AI Horde</option>
+                      </select>
+                      {horde && (
+                        <small>
+                          社区志愿者节点处理，可能需排队数分钟。仅限公开图片。
+                        </small>
+                      )}
+                    </label>
+                  ) : session?.slot === "deepseek" ? (
                     <small>已预设图片输入 · {profile.model}</small>
                   ) : (
                     <label className="row">
@@ -357,6 +450,11 @@ export function ModelDialog({
                       <small>
                         提取道路中心线和路口到「{active.name}
                         」。交通量和车道数留空。
+                      </small>
+                      <button onClick={trace}>按配色描线</button>
+                      <small>
+                        仅适合标准 OSM
+                        黄、橙、红色道路。只处理框选区域，不读文字要求，不上传图片，不判断路口。
                       </small>
                     </>
                   )}
@@ -426,9 +524,11 @@ export function ModelDialog({
                   <div>
                     发送预览 PNG、识别规则和要求「{text || "识别此图"}
                     」。图内文字也会发送。
-                    {free
-                      ? "免费试用可能记录输入，请勿发送个人或保密资料。"
-                      : ""}
+                    {horde
+                      ? "由 AI Horde 社区志愿者节点接收，可能记录内容。只发送可公开的地图，请勿发送个人或保密资料。"
+                      : free
+                        ? "免费试用可能记录输入，请勿发送个人或保密资料。"
+                        : ""}
                   </div>
                   <label className="row">
                     <input
@@ -460,11 +560,35 @@ export function ModelDialog({
               </small>
             </>
           )}
-          {reviewing && problem && <strong role="alert">{problem}</strong>}
+          {reviewing && !traced && problem && (
+            <strong role="alert">{problem}</strong>
+          )}
+          {reviewing &&
+            !result &&
+            !busy &&
+            (traced ? (
+              !!beforeTrace?.length && (
+                <button onClick={restoreDraft}>放弃描线，恢复原草稿</button>
+              )
+            ) : (
+              <button
+                onClick={trace}
+                title="仅适合标准 OSM 黄、橙、红色道路，保留路口，原草稿可恢复"
+              >
+                按配色重描道路
+              </button>
+            ))}
           {reviewing && !result && (
             <ReviewList
-              {...{ drafts, current, choose }}
+              traced={traced}
+              {...{ drafts, current }}
+              choose={(index) => {
+                compare(false);
+                choose(index);
+              }}
               update={(list) => {
+                compare(false);
+                if (!list.length && traced) return restoreDraft();
                 update(list);
                 warn("");
               }}
@@ -506,7 +630,13 @@ export function ModelDialog({
           <button onClick={exit}>返回画布</button>
         ) : busy ? (
           <>
-            <span role="status">{send ? "等待模型响应…" : "准备底图…"}</span>
+            <span role="status">
+              {send
+                ? horde
+                  ? "社区模型排队或识别中，最多 4 分钟…"
+                  : "等待模型响应…"
+                : "准备底图…"}
+            </span>
             <button onClick={cancel}>取消请求</button>
           </>
         ) : result ? (
@@ -537,6 +667,7 @@ export function ModelDialog({
             <button
               onClick={() => {
                 update([]);
+                remember(undefined);
                 warn("");
               }}
             >

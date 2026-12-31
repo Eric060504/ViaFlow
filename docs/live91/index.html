@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>路绘 0.9.1 · 模型实测</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #12283e;
+      background: #f4f7fa;
+      font:
+        15px/1.6 "Segoe UI",
+        "Microsoft YaHei",
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1150px;
+      margin: auto;
+      padding: 26px 24px 70px;
+    }
+    header,
+    .row,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    header {
+      justify-content: space-between;
+      border-bottom: 1px solid #cfdbe4;
+      padding-bottom: 16px;
+    }
+    header b {
+      font-size: 18px;
+      letter-spacing: 0.5px;
+    }
+    a {
+      color: #1959ae;
+      text-underline-offset: 4px;
+    }
+    h1 {
+      font-size: 29px;
+      letter-spacing: -0.5px;
+      margin: 24px 0 4px;
+    }
+    h2 {
+      font-size: 21px;
+      margin: 0 0 10px;
+    }
+    p {
+      margin: 6px 0 16px;
+      color: #465c70;
+    }
+    small,
+    .hint {
+      font-size: 13px;
+      color: #52697d;
+    }
+    .card {
+      background: white;
+      border: 1px solid #dce4ec;
+      border-radius: 14px;
+      padding: 22px;
+      margin-top: 14px;
+    }
+    .mapcard {
+      display: grid;
+      grid-template-columns: minmax(0, 512px) minmax(340px, 1fr);
+      gap: 28px;
+    }
+    .comparison {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+      font-size: 14px;
+    }
+    th,
+    td {
+      text-align: right;
+      padding: 6px;
+      border-bottom: 1px solid #e5ecf2;
+    }
+    tr > :first-child {
+      text-align: left;
+    }
+    td button {
+      min-width: 106px;
+      border: none;
+      background: #f4f7fa;
+      font-size: 14px;
+      padding: 4px 10px;
+    }
+    tr.trace {
+      background: #effaf4;
+      color: #126045;
+    }
+    #summary td:nth-last-child(2) {
+      font-weight: 700;
+    }
+    figure {
+      margin: 0;
+    }
+    svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 7px;
+    }
+    figcaption {
+      font-size: 12px;
+      color: #48627a;
+      margin-top: 6px;
+    }
+    button,
+    select,
+    input {
+      font: inherit;
+      color: inherit;
+      border: 1px solid #c6d4e0;
+      border-radius: 7px;
+      padding: 6px 12px;
+      background: white;
+      max-width: 100%;
+    }
+    button,
+    select,
+    label,
+    summary {
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      background: #edf3ff;
+    }
+    button[aria-pressed="true"] {
+      background: #144ea8;
+      border-color: #144ea8;
+      color: #fff;
+    }
+    nav {
+      gap: 6px;
+    }
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 600;
+    }
+    input[type="checkbox"] {
+      margin: 0;
+      width: 16px;
+      height: 16px;
+    }
+    .ref {
+      color: #0855b2;
+      accent-color: #0855b2;
+    }
+    .det {
+      color: #b61e46;
+      accent-color: #c42558;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid #dde6ed;
+      margin: 16px 0;
+      gap: 12px;
+      padding-top: 12px;
+    }
+    dt {
+      font-size: 13px;
+      color: #54687d;
+    }
+    dd {
+      font-size: 25px;
+      font-weight: 650;
+      margin: 0;
+    }
+    dd span {
+      color: #718292;
+      font-size: 14px;
+      font-weight: 400;
+    }
+    details {
+      border-top: 1px solid #e3ebf1;
+      padding: 9px 0;
+    }
+    summary {
+      overflow-wrap: anywhere;
+    }
+    #records summary {
+      display: grid;
+      grid-template-columns: 36px 55px 1fr auto;
+      align-items: center;
+      gap: 6px;
+    }
+    summary:hover {
+      color: #1357ae;
+    }
+    #records small {
+      font-variant-numeric: tabular-nums;
+    }
+    i {
+      font-style: normal;
+      font-size: 13px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: #edf2f6;
+      color: #425366;
+    }
+    i.bad {
+      background: #fff1eb;
+      color: #a13716;
+    }
+    i.ok {
+      background: #e0f6f0;
+      color: #006b59;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: #f5f8fb;
+      border-left: 3px solid #acc2d9;
+      padding: 14px;
+      font:
+        13px/1.8 Consolas,
+        "Microsoft YaHei",
+        sans-serif;
+    }
+    #counts {
+      font-weight: 600;
+      margin: 15px 0;
+    }
+    #notes {
+      min-height: 2.7em;
+    }
+    #results {
+      margin-top: 36px;
+    }
+    @media (max-width: 900px) {
+      .mapcard {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      figure {
+        max-width: 512px;
+        margin: auto;
+      }
+      main {
+        padding: 16px;
+      }
+      .card {
+        padding: 14px;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      #records summary {
+        grid-template-columns: 20px 1fr auto;
+      }
+      #records summary small:nth-child(2) {
+        display: none;
+      }
+      nav button {
+        padding: 5px 8px;
+      }
+      header {
+        font-size: 13px;
+      }
+      .row {
+        gap: 10px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <b>路绘 ViaFlow　<small>0.9.1-rc.1</small></b>
+      <nav>
+        <a href="#maps">地图对照</a>　<a href="#results">逐题记录</a>　<a
+          href="../../ViaFlow.html"
+          >打开路绘</a
+        >
+      </nav>
+    </header>
+    <section id="maps">
+      <h1>地图识别偏差</h1>
+      <p>
+        蓝色实线为人工参考，红色虚线为识别草稿。切换图层，检查路口偏移、漏画和多画。<a
+          href="#comparison"
+          >查看四图对比</a
+        >
+      </p>
+      <div class="row">
+        <nav id="cities"></nav>
+        <select id="vision" aria-label="视觉模型"></select>
+      </div>
+      <div class="card mapcard">
+        <figure>
+          <svg
+            id="map"
+            role="img"
+            aria-label="道路和路口对照"
+            viewBox="0 0 512 512"
+          ></svg>
+          <figcaption>
+            ©
+            <a href="https://www.openstreetmap.org/copyright"
+              >OpenStreetMap contributors</a
+            >
+            · ODbL　512 × 512 px
+          </figcaption>
+        </figure>
+        <div>
+          <h2 id="title"></h2>
+          <div class="row">
+            <label class="ref"
+              ><input id="ref" type="checkbox" checked />人工参考</label
+            ><label class="det"
+              ><input id="det" type="checkbox" checked />识别草稿</label
+            ><label><input id="nodes" type="checkbox" checked />路口</label
+            ><button id="raw">只看原图</button>
+          </div>
+          <dl id="stats"></dl>
+          <p id="notes"></p>
+          <details open>
+            <summary>判分口径</summary>
+            <p class="hint">
+              沿每条线以不超过 2 px 的间距取样，距离不超过 12 px
+              且局部方向差不超过 25°
+              计入匹配长度。查准率以识别线长为分母，召回率以参考线长为分母。路口按
+              16 px
+              内最近点一对一匹配。圆环只标中心。仅作像素级诊断，未检验道路连通或实地坐标。
+            </p>
+          </details>
+          <details>
+            <summary>识别要求与样本限制</summary>
+            <p class="hint" id="instruction"></p>
+            <p class="hint">
+              路口只统计目标道路之间的平交。DeepSeek
+              首轮因多返回一个格式标记而被拒，重放使用原始回复重新解析。复测为修正后重新请求。上轮
+              Particle-1
+              的两个简单街区用原提示词，上海和巴黎用加强筛选要求后的提示词。样本未经独立复标，不能用于城市排名。
+            </p>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section id="comparison" class="card">
+      <h2>道路查准率 / 召回率（%）</h2>
+      <p>
+        点选数值查看对应原图和草稿。配色描线只提取道路，使用这四张图调试过，不参与模型排名。
+      </p>
+      <div class="comparison">
+        <table>
+          <thead>
+            <tr>
+              <th>识别方式</th>
+              <th>盐湖城</th>
+              <th>波特兰</th>
+              <th>上海</th>
+              <th>巴黎</th>
+              <th>四图平均</th>
+              <th>路口命中 / 预测</th>
+            </tr>
+          </thead>
+          <tbody id="summary"></tbody>
+        </table>
+      </div>
+      <p class="hint">
+        四图合计 6
+        个参考路口。按未舍入的数值等权平均，生成失败单列，未凑齐四图的批次不合计。免费路由实际返回
+        Particle-1，单独展示波动。每个格子只代表一次结果。
+      </p>
+    </section>
+    <section id="results">
+      <h1>自然语言任务记录</h1>
+      <p>
+        展开题目可核对模型原始回复、预期步骤和程序实际接受的步骤。固定题、两组新表达和定向复测分开计分。<a
+          href="README.md"
+          >查看方法与局限</a
+        >
+      </p>
+      <div class="card">
+        <div class="row">
+          <select id="run" aria-label="测试批次"></select
+          ><select id="group" aria-label="任务类别">
+            <option value="">全部类别</option></select
+          ><input
+            id="search"
+            placeholder="按编号或关键词查找"
+            aria-label="搜索任务"
+          /><label><input type="checkbox" id="bad" />仅看异常</label>
+        </div>
+        <div id="counts"></div>
+        <p class="hint" id="context"></p>
+        <div id="records"></div>
+      </div>
+    </section>
+  </main>
+  <script src="data.js"></script>
+  <script>
+    const el = (id) => document.getElementById(id),
+      labels = {
+        slc: "盐湖城",
+        portland: "波特兰",
+        shanghai: "上海",
+        paris: "巴黎",
+      },
+      subtitles = {
+        slc: "交叉口",
+        portland: "平行道路",
+        shanghai: "高架跨越",
+        paris: "放射状环岛",
+      };
+    let city = "slc";
+    function option(id, text) {
+      el(id).add(new Option(text, text));
+    }
+    for (const key in labels) {
+      const b = document.createElement("button");
+      b.textContent = labels[key];
+      b.onclick = () => {
+        city = key;
+        draw();
+      };
+      el("cities").append(b);
+    }
+    for (const [name, examples] of Object.entries(evidence.models)) {
+      const title = name === "Particle-1" ? name + " · 上轮" : name;
+      el("vision").add(new Option(title, name));
+      const row = el("summary").insertRow();
+      const trace = Object.values(examples).some((m) => m.trace);
+      if (trace) row.className = "trace";
+      row.insertCell().textContent = title;
+      let hit = 0,
+        count = 0,
+        precision = 0,
+        recall = 0,
+        n = 0;
+      for (const key in labels) {
+        const m = examples[key],
+          s = m?.s;
+        if (s) {
+          n++;
+          hit += s.matched;
+          count += s.junctions;
+          precision += s.precision.hit / s.precision.length;
+          recall += s.recall.hit / s.recall.length;
+        }
+        const b = document.createElement("button");
+        b.textContent = s
+          ? s.precision.percent + " / " + s.recall.percent
+          : m
+            ? "未生成"
+            : "未测";
+        b.setAttribute(
+          "aria-label",
+          title + " " + labels[key] + " " + b.textContent,
+        );
+        b.dataset.method = name;
+        b.dataset.city = key;
+        b.onclick = () => {
+          city = key;
+          el("vision").value = name;
+          for (const id of ["ref", "det", "nodes"]) el(id).checked = true;
+          draw();
+          el("maps").scrollIntoView();
+        };
+        row.insertCell().append(b);
+      }
+      row.insertCell().textContent =
+        n === 4
+          ? (precision * 25).toFixed(1) + " / " + (recall * 25).toFixed(1)
+          : "—";
+      row.insertCell().textContent = trace
+        ? "不判路口"
+        : n === 4
+          ? hit + " / " + count
+          : "—";
+    }
+    el("instruction").textContent = evidence.instruction;
+    function draw() {
+      const ref = evidence.refs[city],
+        m = evidence.models[el("vision").value][city],
+        s = m?.s;
+      [...el("cities").children].forEach((b) =>
+        b.setAttribute("aria-pressed", b.textContent === labels[city]),
+      );
+      el("title").textContent = labels[city] + " · " + subtitles[city];
+      for (const b of el("summary").querySelectorAll("button"))
+        b.setAttribute(
+          "aria-pressed",
+          b.dataset.method === el("vision").value && b.dataset.city === city,
+        );
+      const map = el("map");
+      map.replaceChildren();
+      function svg(tag, attrs) {
+        const n = document.createElementNS(map.namespaceURI, tag);
+        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+        map.append(n);
+      }
+      svg("image", { href: city + ".png", width: 512, height: 512 });
+      function layer(roads, marks, color, dash) {
+        for (const p of roads)
+          svg("polyline", {
+            points: p.join(" "),
+            fill: "none",
+            stroke: color,
+            "stroke-width": dash ? 3 : 4,
+            "stroke-dasharray": dash ? "8 4" : "none",
+            "stroke-linejoin": "round",
+            opacity: 0.91,
+          });
+        if (el("nodes").checked)
+          for (const [x, y] of marks)
+            svg("circle", {
+              cx: x,
+              cy: y,
+              r: dash ? 5 : 8,
+              fill: "white",
+              "fill-opacity": 0.74,
+              stroke: color,
+              "stroke-width": 3,
+            });
+      }
+      if (el("ref").checked) layer(ref.roads, ref.nodes, "#055bcc", false);
+      if (el("det").checked && s)
+        layer(
+          m.items.filter((x) => x[0] === "road").map((x) => x[2]),
+          m.items.filter((x) => x[0] === "junction").map((x) => x[2][0]),
+          "#d60d44",
+          true,
+        );
+      el("raw").textContent =
+        el("ref").checked || el("det").checked ? "只看原图" : "恢复叠加";
+      el("stats").replaceChildren();
+      if (!s) {
+        el("notes").textContent = m?.error || "未取得结果";
+        return;
+      }
+      const pct = (v) => (v == null ? "—" : v + "%");
+      for (const [name, value] of [
+        ["道路查准率", pct(s.precision.percent)],
+        ["道路召回率", pct(s.recall.percent)],
+        ["预测道路 / 参考道路", s.predicted + " / " + s.reference],
+        [
+          "匹配路口 / 参考路口",
+          m.trace ? "不判路口" : s.matched + " / " + s.referenceJunctions,
+        ],
+      ]) {
+        const d = document.createElement("div"),
+          a = document.createElement("dt"),
+          b = document.createElement("dd");
+        a.textContent = name;
+        b.textContent = value;
+        d.append(a, b);
+        el("stats").append(d);
+      }
+      if (m.trace) {
+        el("notes").textContent =
+          "基于标准 OSM 配色提取线条，不调用模型。线段可能断开或误连，需逐项确认。未识别路口，蓝色圆点仅为参考。";
+        return;
+      }
+      el("notes").textContent =
+        (m.seconds ? "本次请求 " + m.seconds + " 秒。" : "") +
+        "模型标出 " +
+        s.junctions +
+        " 个路口，误报 " +
+        (s.junctions - s.matched) +
+        " 个，漏标 " +
+        (s.referenceJunctions - s.matched) +
+        " 个。" +
+        (s.errors.length
+          ? "匹配位置偏差 " + s.errors.join("、") + " px。"
+          : "") +
+        "按 80% 置信度规则，" +
+        s.pending +
+        " / " +
+        m.items.length +
+        " 项需要复核。" +
+        (el("vision").value.startsWith("Qwen4 ")
+          ? "应用还会要求逐项确认所有社区模型路口。"
+          : "");
+    }
+    for (const id of ["ref", "det", "nodes", "vision"]) el(id).onchange = draw;
+    el("raw").onclick = () => {
+      const on = !el("ref").checked && !el("det").checked;
+      el("ref").checked = on;
+      el("det").checked = on;
+      draw();
+    };
+    draw();
+    Object.keys(evidence.runs).forEach((t) => option("run", t));
+    new Set(Object.values(evidence.runs)[0].map((r) => r.group)).forEach((t) =>
+      option("group", t),
+    );
+    const bad = (r) =>
+      !["通过", "本机拦截", "仅回复", "已恢复"].includes(r.status);
+    function render() {
+      const key = el("run").value,
+        all = evidence.runs[key],
+        q = el("search").value.trim();
+      const rows = all.filter(
+        (r) =>
+          (!el("group").value || r.group === el("group").value) &&
+          (!q || r.text.includes(q) || String(r.id) === q) &&
+          (!el("bad").checked || bad(r)),
+      );
+      const totals = (groups) => {
+        const a = all.filter((r) => groups.includes(r.group));
+        return a.filter((r) => r.status === "通过").length + " / " + a.length;
+      };
+      el("counts").textContent =
+        "基础类 " +
+        totals(["基础", "定位", "数值"]) +
+        "　　复杂类 " +
+        totals(["复合", "多轮", "新建"]) +
+        "　　当前显示 " +
+        rows.length +
+        " 题";
+      el("context").textContent =
+        (key.includes("定向")
+          ? "修正后只复测曾暴露问题的题目，不并入首次成绩。"
+          : key.includes("新表达")
+            ? key.startsWith("Lightning")
+              ? "第 8 题遇限流后停止，余下 12 题未测。"
+              : "新表达只发送题面，按另一条预设等价指令核对。颜色要求与应用预设色值完全相同。"
+            : key.startsWith("DeepSeek")
+              ? "DeepSeek Flash 原生工具，每轮上限两次请求。固定题用于开发与回归。"
+              : key.includes("重放")
+                ? "复用旧回复，无新请求，缺失回合未补造。"
+                : key.includes("原生")
+                  ? "按失败类型选取 15 道题单独复测。"
+                  : "兼容计划添加格式示例后、加强范围校验前的实测。") +
+        " 基础类和复杂类按解包后的工程与引用判分。澄清、恢复、权限单列。仅回复或本机拦截不代表回答正确。";
+      el("records").replaceChildren();
+      for (const r of rows) {
+        const d = document.createElement("details"),
+          a = document.createElement("summary");
+        for (const [tag, v] of [
+          ["small", r.id],
+          ["small", r.group],
+          ["span", r.text],
+          ["i", r.status],
+        ]) {
+          const t = document.createElement(tag);
+          t.textContent = v;
+          if (tag === "i")
+            t.className = bad(r) ? "bad" : r.status === "通过" ? "ok" : "";
+          a.append(t);
+        }
+        d.append(a);
+        r.detail.forEach((x, i) => {
+          const pre = document.createElement("pre");
+          pre.textContent = [
+            "第 " + (i + 1) + " 轮 · " + x.status,
+            "预期　" + (x.expected ? JSON.stringify(x.expected) : "不执行修改"),
+            "接受　" + (x.steps ? JSON.stringify(x.steps) : "无"),
+            x.reason || "",
+            ...x.responses.map((s, j) => "回复 " + (j + 1) + "　" + s),
+          ]
+            .filter(Boolean)
+            .join("\n");
+          d.append(pre);
+        });
+        el("records").append(d);
+      }
+    }
+    for (const id of ["run", "group", "search", "bad"]) el(id).oninput = render;
+    render();
+  </script>
+</html>

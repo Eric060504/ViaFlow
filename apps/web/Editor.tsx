@@ -1,4 +1,5 @@
 import { useMemo, memo } from "react";
+import { flushSync } from "react-dom";
 import { Layers, SnapPanel, type Preview } from "./DrawingPanels";
 import {
   editable,
@@ -628,9 +629,13 @@ export default function Editor({
       }
       if (ctrl && k === "k") {
         e.preventDefault();
-        F(false);
-        H(true);
-        setTimeout(() => ai.current?.focus());
+        // Focus before the next key event. A delayed focus can miss Escape
+        // or reopen a panel that the user has already closed.
+        flushSync(() => {
+          F(false);
+          H(true);
+        });
+        ai.current?.focus();
         return;
       }
       if (

@@ -144,7 +144,8 @@ function Home({
             ...(await bitmap(attachment)),
           }
         : blank();
-      start(p, task.trim() || "识别底图中的道路与路口");
+      if (attachment && !task.trim()) open(p);
+      else start(p, task.trim());
     } catch (e) {
       fail(e);
     }

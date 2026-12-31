@@ -48,6 +48,12 @@ try {
   await shot("home");
   await $(".card").first().click();
   await shot("map");
+  await key("Control+k");
+  await click("检查路网");
+  await page.getByText(/可编辑路网 · 7 条道路/).waitFor();
+  await page.mouse.move(1, 1);
+  await shot("network-review");
+  await click("收起助手");
   await page.mouse.wheel(0, -160);
   await click("适应画幅");
   await click("图层");
@@ -123,6 +129,29 @@ try {
   await mouse.move(875, 539, { steps: 8 });
   await mouse.up();
   await page.getByText("已选择 2 个对象").waitFor();
+  const ask = async (text) => {
+    await page.getByLabel("智能编辑").fill(text);
+    await key("Enter");
+  };
+  await ask("识别我画好的路网有哪些问题");
+  await page.getByText(/优先复核 · 1 条 V\/C ≥ 1/).waitFor();
+  await page.getByText(/待补数据 · 1 条/).waitFor();
+  await ask("哪条路的饱和度最高？");
+  await page.getByText(/V\/C最高.*道路 1.*1.25/s).waitFor();
+  assert.equal(await btn("授权本次任务").count(), 0);
+  assert.equal(await btn("应用修改").count(), 0);
+  await page
+    .locator(".agent-reply")
+    .filter({ hasText: "V/C最高" })
+    .getByRole("button")
+    .click();
+  await ask("这条路有几条车道？");
+  await page.getByText(/指定范围 · 1 条道路/).waitFor();
+  await page
+    .getByText(/1 车道 × 1200/)
+    .last()
+    .waitFor();
+  await click("收起助手");
   await page.getByLabel("智能编辑").fill("所有道路线宽改成 18 像素");
   await key("Enter");
   await click("应用修改");

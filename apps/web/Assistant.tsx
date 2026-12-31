@@ -35,10 +35,20 @@ import {
   type Task,
 } from "../../packages/core/agent";
 import { localPlan } from "../../packages/core/intent";
+import {
+  networkQuestion,
+  reviewNetwork,
+  type ReviewRow,
+} from "../../packages/core/network";
 import { type Project, type Item, midpoint } from "../../packages/core/model";
 import "./agent.css";
 
-type Entry = { user?: boolean; text: string; refs?: string[] };
+type Entry = {
+  user?: boolean;
+  text: string;
+  refs?: string[];
+  rows?: ReviewRow[];
+};
 export type Thread = {
   entries: Entry[];
   refs: string[];
@@ -63,6 +73,7 @@ type AIProps = Context & {
   focus: boolean;
 };
 type Pending = {
+  readOnly: boolean;
   text: string;
   base: Project;
   selection: string[];
@@ -119,8 +130,13 @@ export function Assistant(props: AIProps) {
     memory.value = s;
     set(s);
   };
-  const add = (text: string, user = false, refs?: string[]) => {
-    memory.entries = [...memory.entries.slice(-59), { text, user, refs }];
+  const add = (
+    text: string,
+    user = false,
+    refs?: string[],
+    rows?: ReviewRow[],
+  ) => {
+    memory.entries = [...memory.entries.slice(-59), { text, user, refs, rows }];
     log(memory.entries);
   };
   function stop() {
@@ -146,10 +162,7 @@ export function Assistant(props: AIProps) {
     mounted.current = true;
     if (initialTask && !memory.started) {
       memory.started = true;
-      if (p.image) {
-        change(initialTask);
-        open("image");
-      } else submit(initialTask);
+      submit(initialTask);
     }
     return () => {
       mounted.current = false;
@@ -232,7 +245,9 @@ export function Assistant(props: AIProps) {
     H(true);
     ask([]);
     ai.current?.blur();
+    const questionOnly = mode === "只读问答";
     if (
+      !questionOnly &&
       /^(?:导出|下载|保存)(?:高清)?(工程|图片|PNG|SVG|图纸|PDF)$/i.test(text)
     ) {
       const kind = text
@@ -242,7 +257,14 @@ export function Assistant(props: AIProps) {
       change("");
       return;
     }
-    if (/识别|提取底图|从底图|照着图/.test(text) && mode !== "仅本机") {
+    if (
+      !questionOnly &&
+      /(?:识别|提取|描绘).*(?:底图|图片|截图|地图)|从底图|照着图|底图识别/.test(
+        text,
+      ) &&
+      !/问题|检查|诊断/.test(text) &&
+      mode !== "仅本机"
+    ) {
       change(text);
       open("image");
       return;
@@ -251,7 +273,22 @@ export function Assistant(props: AIProps) {
     add(text, true);
     change("");
     try {
-      if (mode !== "模型") {
+      let report;
+      if (questionOnly || networkQuestion(text)) {
+        report = reviewNetwork(p, text, selection, memory.refs);
+        memory.refs = report.refs;
+        memory.previousAttribute = undefined;
+        for (const part of report.parts)
+          add(part.text, false, part.refs, part.rows);
+        if (
+          mode === "仅本机" ||
+          (mode === "自动" &&
+            !/建议|如何|为什么|为何|原因|怎么|优化|改善|评价|合理|假如|如果|优先|解释|影响|分析一下.*方案|可行|风险|是否适合|设计.*问题|严重|分析.*结构|注意什么|诊断.*原因/.test(
+              text,
+            ))
+        )
+          return;
+      } else if (mode !== "模型") {
         try {
           const short = text
             .replace(/\s+/g, "")
@@ -284,7 +321,7 @@ export function Assistant(props: AIProps) {
       if (
         !mounted.current ||
         props.current() !== p ||
-        memory.entries.at(-1)?.text !== text
+        memory.entries.filter((e) => e.user).at(-1)?.text !== text
       )
         return;
       const slot = settings.slot,
@@ -294,13 +331,16 @@ export function Assistant(props: AIProps) {
       priceIn("");
       priceOut("");
       authorize({
+        readOnly: !!report,
         slot,
         profile,
         hasKey: !!entry?.hasKey,
         text,
         base: p,
         selection,
-        summary: context(p, selection, memory.refs, history),
+        summary: report
+          ? report.summary()
+          : context(p, selection, memory.refs, history),
       });
     } catch (e) {
       problem(e, text);
@@ -339,7 +379,7 @@ export function Assistant(props: AIProps) {
         draft: (candidate) => {
           if (valid()) show(candidate);
         },
-        limit: levels[level],
+        limit: q.readOnly ? 1 : levels[level],
         compat,
         signal: controller.signal,
         wait: async () => {
@@ -354,7 +394,11 @@ export function Assistant(props: AIProps) {
       if (!valid()) return;
       show();
       add(
-        (result.answer ? "模型建议 · " + result.answer + "\n" : "") +
+        (result.answer
+          ? (q.readOnly ? "模型解读 · 供核对\n" : "模型建议 · ") +
+            result.answer +
+            "\n"
+          : "") +
           result.calls +
           " 次请求" +
           (result.tokens ? " · " + result.tokens + " tokens" : "") +
@@ -373,7 +417,11 @@ export function Assistant(props: AIProps) {
     }
   }
   const samples = p.items.length
-    ? ["分析当前路网", "找出未填交通量的道路", "应用论文风格，显示 V/C"]
+    ? [
+        mode === "仅本机" ? "检查当前路网" : "建议优先核对哪里？",
+        selected.length ? "检查选中的对象" : "哪些道路缺数据？",
+        "哪条路的饱和度最高？",
+      ]
     : ["画一个三横四纵的路网", "新建十字路口", "绘制二横二纵，应用论文风格"];
   const visible = help && !focus;
   function attach(f?: File) {
@@ -452,8 +500,16 @@ export function Assistant(props: AIProps) {
             <div ref={scroller} className="agent-log" aria-live="polite">
               {!entries.length && (
                 <div className="agent-welcome">
-                  <h3>从哪里开始？</h3>
-                  <p>直接说出需求，或先在图上选中要改的道路。</p>
+                  <h3>
+                    {p.items.length
+                      ? "想了解这张路网的哪一部分？"
+                      : "从哪里开始？"}
+                  </h3>
+                  <p>
+                    {p.items.length
+                      ? "直接问整张图，或选中道路、路口再问。只读问答可请模型解读。"
+                      : "先在画布上画路，或说出绘图需求。画好后可检查路网。"}
+                  </p>
                   {samples.map((t) => (
                     <button key={t} onClick={() => submit(t)}>
                       {t}
@@ -467,7 +523,25 @@ export function Assistant(props: AIProps) {
                   key={i}
                   className={e.user ? "agent-question" : "agent-reply"}
                 >
-                  {e.text}
+                  {e.rows ? (
+                    <div className="network-results">
+                      <b>{e.text.split("\n")[0]}</b>
+                      {e.rows.map((row) => (
+                        <button
+                          key={row.id}
+                          title={"定位" + row.name}
+                          disabled={!p.items.some((i) => i.id === row.id)}
+                          onClick={() => select([row.id])}
+                        >
+                          <span>{row.name}</span>
+                          <strong>{row.value}</strong>
+                          <small>{row.basis}</small>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    e.text
+                  )}
                   {!!e.refs?.length && (
                     <button
                       onClick={() =>
@@ -501,15 +575,20 @@ export function Assistant(props: AIProps) {
               })}
               {pending && (
                 <section className="task-box">
-                  <b>允许本次任务联网？</b>
+                  <b>
+                    {pending.readOnly
+                      ? "允许模型只读解读路网？"
+                      : "允许本次任务联网？"}
+                  </b>
                   <div>{pending.profile.model}</div>
                   <small>{pending.profile.endpoint}</small>
                   <p>
                     {pending.slot === "free"
                       ? "免费试用可能记录输入。请勿发送个人或保密资料。"
                       : "服务可能按量计费。"}
-                    发送本次指令、最近四条需求、最多 80
-                    项对象摘要和本轮工具反馈，不含图片。
+                    {pending.readOnly
+                      ? "只发送本次提问、本机检查结果和最多 80 项道路、路口摘要。不发图片和历史，不开放修改工具。仅请求 1 次。"
+                      : "发送本次指令、最近四条需求、最多 80 项对象摘要和本轮工具反馈，不含图片。"}
                   </p>
                   <details>
                     <summary>核对工程摘要与上下文</summary>
@@ -517,29 +596,33 @@ export function Assistant(props: AIProps) {
                       {JSON.stringify(JSON.parse(pending.summary), null, 2)}
                     </pre>
                   </details>
-                  <label>
-                    调用上限{" "}
-                    <select
-                      value={level}
-                      onChange={(e) =>
-                        tune(e.target.value as keyof typeof levels)
-                      }
-                    >
-                      {Object.entries(levels).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {k} · {v} 次
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={compat}
-                      onChange={(e) => compatible(e.target.checked)}
-                    />{" "}
-                    兼容计划
-                  </label>
+                  {!pending.readOnly && (
+                    <>
+                      <label>
+                        调用上限{" "}
+                        <select
+                          value={level}
+                          onChange={(e) =>
+                            tune(e.target.value as keyof typeof levels)
+                          }
+                        >
+                          {Object.entries(levels).map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {k} · {v} 次
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={compat}
+                          onChange={(e) => compatible(e.target.checked)}
+                        />{" "}
+                        兼容计划
+                      </label>
+                    </>
+                  )}
                   <details>
                     <summary>时限与费用控制</summary>
                     <label>
@@ -684,15 +767,24 @@ export function Assistant(props: AIProps) {
               )}
             </div>
             <div className="agent-links">
+              {p.items.length > 0 && (
+                <button
+                  disabled={busy || !!draft || !!pending}
+                  onClick={() => submit("检查当前路网")}
+                >
+                  <ScanLine />
+                  检查路网
+                </button>
+              )}
               <button
                 aria-label="自选模型与底图识别"
                 disabled={busy || !!draft || !!pending}
                 onClick={() => open("settings")}
               >
                 <Settings2 />
-                模型与识图
+                模型
               </button>
-              {p.image && (
+              {p.image && !p.items.length && (
                 <button
                   disabled={busy || !!draft || !!pending}
                   onClick={() => open("image")}
@@ -764,8 +856,8 @@ export function Assistant(props: AIProps) {
                 busy || draft
                   ? "补充要求，重新规划…"
                   : selected.length
-                    ? "编辑已选对象…"
-                    : "描述绘图需求…"
+                    ? "询问或编辑选中对象…"
+                    : "问路网，或描述绘图需求…"
               }
               onKeyDown={(e) => {
                 if (e.key === "Enter" && e.nativeEvent.isComposing)
@@ -788,7 +880,7 @@ export function Assistant(props: AIProps) {
                 onChange={(e) => route(e.target.value)}
                 disabled={busy || !!pending}
               >
-                {["自动", "仅本机", "模型"].map((m) => (
+                {["自动", "只读问答", "仅本机", "模型"].map((m) => (
                   <option key={m}>{m}</option>
                 ))}
               </select>
@@ -810,7 +902,11 @@ export function Assistant(props: AIProps) {
                 </button>
               ) : (
                 <small>
-                  {mode === "仅本机" ? "不会发送联网请求" : "外发前确认范围"}
+                  {mode === "仅本机"
+                    ? "不会发送联网请求"
+                    : mode === "只读问答"
+                      ? "只问不改 · 外发前确认"
+                      : "外发前确认范围"}
                 </small>
               )}
             </div>

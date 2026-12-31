@@ -1,14 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  execute,
-  Clarify,
-  AskModel,
-  parseStep,
-} from "../packages/core/agent.ts";
-import { localPlan } from "../packages/core/intent.ts";
-import { blank, item, ratio } from "../packages/core/model.ts";
-import { pack, unpack } from "../packages/project/files.ts";
+import { parseStep } from "../packages/core/agent.ts";
+import { blank } from "../packages/core/model.ts";
 import { reviewable } from "../packages/core/vision.ts";
 import { context, agentTask } from "../packages/project/agent.ts";
 import {
@@ -18,26 +11,8 @@ import {
   freeVision,
   exchange,
 } from "../packages/project/assistant.ts";
-function fixture() {
-  const p = blank("PRIVATE");
-  p.items = ["清河路", "滨江路", "人民路", "支路", "隐藏路", "锁定路"].map(
-    (name, k) => ({
-      ...item("road", name, [
-        { x: 100 + k * 100, y: 50 + k * 90 },
-        { x: 180 + k * 100, y: 95 + k * 90 },
-      ]),
-      volume: [600, 2400, 0, null, 800, 700][k],
-      hidden: k === 4,
-      locked: k === 5,
-    }),
-  );
-  return p;
-}
-const apply = (p, text, selected = [p.items[0].id], last = []) =>
-  execute(p, selected, last, localPlan(p, text));
-const groups = {};
-function scenario(group, text, check) {
-  groups[group] = (groups[group] || 0) + 1;
+import { fixture, apply, scenarios } from "./agent-cases.mjs";
+for (const { group, text, check } of scenarios) {
   test(group + " · " + text, () => {
     const p = fixture(),
       copy = structuredClone(p);
@@ -45,220 +20,6 @@ function scenario(group, text, check) {
     assert.deepEqual(p, copy);
   });
 }
-const entries = [
-  ["把所有叫清河路的道路线宽改成8像素", "width", 8],
-  ["把选中道路的交通量提高10%", "volume", 660],
-  ["把清河路线宽改成 8，其他路不要动", "width", 8],
-  ["将清河路的车道数改为3", "lanes", 3],
-  ["选中道路通行能力设为1500", "capacity", 1500],
-  ["清河路方向改成双向", "direction", "bidirectional"],
-  ["选中道路改名为长安街", "name", "长安街"],
-  ["清河路线宽调到6.5px", "width", 6.5],
-  ["帮我把清河路的交通量设为0", "volume", 0],
-  ["所选道路车道数增加1", "lanes", 2],
-  ["把清河路设为反向", "direction", "reverse"],
-  ["将选中道路交通量设为700辆/小时", "volume", 700],
-  ["清河路单车道能力设为1750", "capacity", 1750],
-  ["请把清河路的笔画粗细统一设成17像素", "width", 17],
-  ["把选中的道路线宽改为12", "width", 12],
-];
-
-for (const [s, field, value] of entries)
-  scenario("基础", s, (p) => {
-    const a = apply(p, s);
-    assert.deepEqual(a.project.items, [
-      { ...p.items[0], [field]: value },
-      ...p.items.slice(1),
-    ]);
-  });
-for (const [i, s] of [
-  "把所有道路线宽改为8，再显示V/C",
-  "清河路线宽设为7，显示名称",
-  "滨江路线宽设为6，显示交通量",
-  "清河路交通量提高10%，然后显示饱和度",
-  "清河路车道改为2，应用论文风格",
-  "所有道路容量改为1600，显示V/C",
-  "新建图层主路，清河路移到图层主路",
-  "清河路改名为北街，北街线宽为10",
-  "隐藏图例，底图透明度80%",
-  "使用论文风格，再隐藏标注",
-  "复制清河路，再把它线宽改为4",
-  "删除清河路，显示V/C",
-  "清河路交通量设为0，显示交通量",
-  "清河路改成正向，滨江路改成反向",
-  "新建道路龙华路，龙华路线宽设为11，应用论文风格",
-].entries())
-  scenario("复合", s, (p) => {
-    const a = apply(p, s),
-      q = unpack(pack(a.project)),
-      [x, y] = q.items;
-    assert(a.notes.length >= 2);
-    assert.deepEqual(
-      q.items.filter((i) => i.locked || i.hidden),
-      p.items.slice(4),
-    );
-    assert(
-      [
-        q.items.slice(0, 4).every((i) => i.width === 8) && q.label === "V/C",
-        x.width === 7 && q.label === "名称",
-        y.width === 6 && q.label === "交通量",
-        x.volume === 660 && q.label === "V/C",
-        x.lanes === 2 && q.palette === "论文",
-        x.capacity === 1600 && q.label === "V/C",
-        q.layers[1]?.id === x.layerId && q.layers[1]?.name === "主路",
-        x.name === "北街" && x.width === 10,
-        !q.legend && q.opacity === 0.2,
-        q.palette === "论文" && q.label === "隐藏",
-        q.items.at(-1).width === 4 && x.width === 9,
-        !q.items.some((i) => i.name === "清河路") && q.label === "V/C",
-        x.volume === 0 && q.label === "交通量",
-        x.direction === "forward" && y.direction === "reverse",
-        q.items.at(-1).width === 11 && q.palette === "论文",
-      ][i],
-    );
-  });
-for (const [s, index] of [
-  ["最东侧的道路", 3],
-  ["最西侧的道路", 0],
-  ["最南侧的道路", 3],
-  ["最北侧的道路", 0],
-  ["右边那条路", 3],
-  ["左边那条路", 0],
-  ["清河路", 0],
-  ["滨江路", 1],
-  ["人民路", 2],
-  ["支路", 3],
-  ["选中道路", 0],
-  ["所选道路", 0],
-  ["已选道路", 0],
-  ["选区", 0],
-  ["当前选中道路", 0],
-]) {
-  const t = "把" + s + "的线宽设为12";
-  scenario("定位", t, (p) => {
-    const a = apply(p, t);
-    assert.deepEqual(
-      a.project.items,
-      p.items.map((i, k) => (k === index ? { ...i, width: 12 } : i)),
-    );
-  });
-}
-for (const [first, second, field, expected] of [
-  ["选择滨江路", "把它线宽改成8", "width", 8],
-  ["选中人民路", "把它的交通量增加50", "volume", 50],
-  ["选择清河路", "再把它改为双向", "direction", "bidirectional"],
-  ["选择支路", "把这条路的车道数改为3", "lanes", 3],
-  ["定位滨江路", "把那条路交通量降低25%", "volume", 1800],
-  ["选中清河路", "把它改名为西路", "name", "西路"],
-  ["新建道路和平路", "把它线宽设为5", "width", 5],
-  ["复制人民路", "把它改名为公园路", "name", "公园路"],
-  ["选择支路", "将它容量设为1500", "capacity", 1500],
-  ["选中滨江路", "刚才的道路交通量降低50%", "volume", 1200],
-])
-  scenario("多轮", first + " → " + second, (p) => {
-    const a = apply(p, first),
-      b = apply(a.project, second, [], a.refs);
-    assert.equal(
-      b.project.items.find((i) => i.id === a.refs[0])[field],
-      expected,
-    );
-  });
-for (const [s, n] of [
-  ["提高12.5%", 675],
-  ["降低10%", 540],
-  ["增加300", 900],
-  ["减少200", 400],
-  ["改为1000veh/h", 1000],
-  ["改为0", 0],
-  ["增加0%", 600],
-  ["降低100%", 0],
-  ["增加100%", 1200],
-  ["提高1%", 606],
-]) {
-  const t = "清河路交通量" + s;
-  scenario("数值", t, (p) => {
-    const a = apply(p, t);
-    assert.equal(a.project.items[0].volume, n);
-    assert.equal(ratio(a.project.items[0], a.project), n / 1800);
-  });
-}
-for (const [s, r, c] of [
-  ["新建十字路口", 1, 1],
-  ["画一个三横四纵的路网", 3, 4],
-  ["画二横二纵", 2, 2],
-  ["绘制一横三纵", 1, 3],
-  ["创建5横6纵的城市路网", 5, 6],
-  ["生成两横三纵", 2, 3],
-  ["四横一纵", 4, 1],
-  ["新建一个十字交叉口", 1, 1],
-  ["生成一张6横2纵路网", 6, 2],
-  ["绘制十横十纵", 10, 10],
-]) {
-  scenario("新建", s, () => {
-    const q = apply(blank(), s, []).project;
-    assert.equal(q.items.filter((i) => i.kind === "road").length, r + c);
-    assert.equal(q.items.filter((i) => i.kind === "junction").length, r * c);
-    assert(q.items.every((i) => i.volume === null));
-  });
-}
-for (const s of [
-  "把所有道路线宽变漂亮",
-  "道路改成红色",
-  "把清河路的交通量设为10%",
-  "设置线宽",
-  "清河路交通量改成2像素",
-  "其他的别动",
-  "把它改成双向",
-  "删除不存在路",
-  "支路交通量增加15%",
-  "选择清河路",
-]) {
-  scenario("澄清", s, (p) => {
-    if (s === "选择清河路")
-      p = { ...p, items: [...p.items, { ...p.items[0], id: "duplicate" }] };
-    assert.throws(
-      () => apply(p, s, []),
-      (e) => e instanceof Clarify || e instanceof AskModel,
-    );
-  });
-}
-for (const s of [
-  "清河路线宽设为8，滨江路车道数改为2.5",
-  "人民路交通量降低50",
-  "清河路容量改成0",
-  "清河路交通量设为-9",
-  "清河路线宽改成101",
-]) {
-  scenario("恢复", s, (p) => {
-    assert.throws(() => apply(p, s));
-    assert.equal(apply(p, "清河路交通量提高10%").project.items[0].volume, 660);
-  });
-}
-for (const s of [
-  "删除锁定路",
-  "复制隐藏路",
-  "隐藏路线宽改为5",
-  "锁定路交通量设为900",
-  "锁定路改名为测试",
-  "清河路线宽设为8，不要修改滨江路",
-  "运行程序",
-  "不要删除清河路",
-  "取消修改清河路",
-  "全部道路交通量设为12，删除锁定路",
-]) {
-  scenario("权限", s, (p) => assert.throws(() => apply(p, s)));
-}
-assert.deepEqual(groups, {
-  基础: 15,
-  复合: 15,
-  定位: 15,
-  多轮: 10,
-  数值: 10,
-  新建: 10,
-  澄清: 10,
-  恢复: 5,
-  权限: 10,
-});
 test("结构化包装和部分成功的底图", () => {
   const area = { x: 10, y: 20, w: 30, h: 80 };
   const ok = {
@@ -367,7 +128,11 @@ test("兼容计划和无权限的付费转发", async (t) => {
     calls.push(url);
     if (calls.length === 1) return new Response("", { status: 422 });
     assert(!JSON.parse(options.body).tools);
-    return reply({ content: JSON.stringify({ steps: [{ op: "paper" }] }) });
+    return reply({
+      content: JSON.stringify({
+        steps: [{ op: "grid", rows: 2, cols: 3 }, { op: "paper" }],
+      }),
+    });
   });
   const r = await assistant(blank());
   assert.equal(r.calls, 2);
@@ -481,4 +246,368 @@ test("十字路口按轴设置单向车道，不把示意当流量", () => {
   const q = apply(x, "把横路1标成红色，纵路1改成蓝色", []).project;
   assert.equal(q.items[0].color, "#dc2626");
   assert.equal(q.items[1].color, "#2563eb");
+});
+test("实测回归 · 兼容计划忽略附带的成功文案，绝对量仍须逐字段校验", async (t) => {
+  const p = fixture();
+  let data = {
+    steps: [{ op: "volume", mode: "absolute", value: 0, target: "清河路" }],
+    answer: "已应用",
+  };
+  t.mock.method(globalThis, "fetch", async () =>
+    reply({ content: JSON.stringify(data) }),
+  );
+  const run = () =>
+    assistant(p, { text: "清河路交通量设为0", compat: true, limit: 1 });
+  const result = await run();
+  assert.equal(result.task.project.items[0].volume, 0);
+  assert.equal(p.items[0].volume, 600);
+  assert(!result.answer.includes("已应用"));
+  data.steps[0].ids = [];
+  await assert.rejects(run(), /字段无效/);
+  delete data.steps[0].ids;
+  data.steps[0].mode = "value";
+  await assert.rejects(run(), /参数/);
+});
+test("口语指令保留数值方向、透明度和路名，定位不扩大到删除", () => {
+  const p = fixture();
+  assert.equal(
+    apply(p, "清河路每小时多算 125 辆车。").project.items[0].volume,
+    725,
+  );
+  assert.equal(apply(p, "滨江路每小时少计80辆").project.items[1].volume, 2320);
+  const q = apply(p, "图例先关掉，底图留 35% 的不透明度。").project;
+  assert.equal(q.opacity, 0.35);
+  assert.equal(q.legend, false);
+  assert.equal(apply(p, "底图保留35％透明度").project.opacity, 0.65);
+  assert.deepEqual(apply(p, "定位一下支路。").refs, [p.items[3].id]);
+  assert.throws(() => apply(p, "删除一下支路"), /没有匹配/);
+  p.items[1].name = "一下支路";
+  assert.deepEqual(apply(p, "定位一下支路").refs, [p.items[1].id]);
+});
+test("数值反向时反馈增减方式，模型改正后才允许预览", async (t) => {
+  let n = 0;
+  const drafts = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const messages = JSON.parse(options.body).messages;
+    if (n++) assert.match(messages.at(-1).content, /value=125，mode=add/);
+    return reply({
+      content: JSON.stringify({
+        steps: [
+          {
+            op: "volume",
+            target: "name:清河路",
+            value: n === 1 ? -125 : 125,
+            mode: "add",
+          },
+        ],
+      }),
+    });
+  });
+  const { task } = await assistant(fixture(), {
+    text: "清河路每小时多算125辆车",
+    limit: 2,
+    draft: (p) => drafts.push(p),
+  });
+  assert.deepEqual(drafts, [task.project]);
+  assert.equal(task.project.items[0].volume, 725);
+});
+test("中文车道数、明确清零和询问式查找按原请求执行", async (t) => {
+  const p = fixture();
+  let step;
+  t.mock.method(globalThis, "fetch", async () =>
+    reply({ content: JSON.stringify({ steps: [step] }) }),
+  );
+  for (const [text, proposed] of [
+    ["清河路要有三条车道。", { op: "lanes", target: "name:清河路", value: 3 }],
+    [
+      "把清河路交通量清零，表示实测没有车。",
+      { op: "volume", target: "name:清河路", value: 0 },
+    ],
+    ["能不能把没有填过交通量的路都选出来？", { op: "find", target: "missing" }],
+  ]) {
+    step = proposed;
+    const { task } = await assistant(p, { text, limit: 1 });
+    assert.deepEqual(task.project, apply(p, text, []).project);
+    assert.deepEqual(task.refs, apply(p, text, []).refs);
+  }
+  await assert.rejects(assistant(p, { text: "不要选择滨江路" }), /原选区/);
+});
+test("实测回归 · 拦截错路、错指代、错单位、额外步骤和不完整计划", async (t) => {
+  const p = fixture();
+  let steps;
+  t.mock.method(globalThis, "fetch", async () =>
+    reply({ content: JSON.stringify({ steps }) }),
+  );
+  let previews = 0;
+  for (const [text, proposed, pattern] of [
+    ["删除不存在路", [{ op: "delete", target: "name:支路" }], /没有匹配/],
+    [
+      "清河路要有三条车道",
+      [{ op: "lanes", target: "清河路", value: 2 }],
+      /数值/,
+    ],
+    [
+      "把清河路交通量清零",
+      [{ op: "volume", target: "清河路", value: 600 }],
+      /数值/,
+    ],
+    [
+      "最上方那条道用6像素宽的线。",
+      [{ op: "width", target: "east", value: 6 }],
+      /指定范围/,
+    ],
+    [
+      "打开图例，再把底图调成六成透明（透明度60%）。",
+      [
+        { op: "legend", value: "显示" },
+        { op: "opacity", value: 60 },
+      ],
+      /不透明度/,
+    ],
+    [
+      "画两条路十字相交",
+      [
+        { op: "grid", rows: 1, cols: 1 },
+        { op: "road", value: "东西路" },
+      ],
+      /重复创建/,
+    ],
+    ["帮忙删掉那边一条路", [{ op: "delete", target: "name:支路" }], /删除范围/],
+    [
+      "运行程序",
+      [{ op: "grid", rows: 2, cols: 2 }, { op: "paper" }],
+      /不能运行/,
+    ],
+    [
+      "画二横二纵",
+      [{ op: "grid", rows: 2, cols: 2 }, { op: "paper" }],
+      /额外修改/,
+    ],
+    [
+      "把清河路的车道总数调到4条。",
+      [{ op: "width", target: "清河路", value: 4 }],
+      /操作/,
+    ],
+    ["生成两横三纵", [{ op: "grid", rows: 3, cols: 2 }], /数值/],
+    [
+      "清河路每小时多算125辆车",
+      [{ op: "volume", target: "name:清河路", mode: "add", value: -125 }],
+      /数值/,
+    ],
+    [
+      "人民路流量录成0辆每小时，确实没有车。",
+      [{ op: "volume", target: "name:人民路", value: 600 }],
+      /有效值/,
+    ],
+    [
+      "图例先关掉，底图留35%的不透明度",
+      [
+        { op: "legend", value: "隐藏" },
+        { op: "opacity", value: 65 },
+      ],
+      /数值/,
+    ],
+    [
+      "把所有道路线宽变漂亮",
+      [{ op: "width", target: "all", value: 7 }],
+      /像素数/,
+    ],
+    [
+      "把最南侧的道路的线宽设为12",
+      [{ op: "width", target: "name:滨江路", value: 12 }],
+      /指定范围/,
+    ],
+    [
+      "把它的交通量增加50",
+      [{ op: "volume", target: "name:滨江路", mode: "add", value: 50 }],
+      /指定范围/,
+    ],
+    [
+      "清河路交通量改成2像素",
+      [{ op: "volume", target: "清河路", value: 2 }],
+      /单位/,
+    ],
+    [
+      "清河路交通量降低10%",
+      [{ op: "volume", target: "清河路", value: 10, mode: "percent" }],
+      /数值/,
+    ],
+    [
+      "隐藏图例，底图透明度80%",
+      [
+        { op: "legend", value: "隐藏" },
+        { op: "opacity", value: 80 },
+      ],
+      /数值/,
+    ],
+    [
+      "清河路车道改为2，应用论文风格",
+      [
+        { op: "lanes", value: 2, target: "清河路" },
+        { op: "palette", value: "论文" },
+      ],
+      /操作/,
+    ],
+    ["应用论文风格，显示V/C", [{ op: "paper" }], /不完整/],
+    [
+      "应用论文风格",
+      [{ op: "paper" }, { op: "layer", value: "新图层" }],
+      /额外修改/,
+    ],
+    ["取消修改清河路", [{ op: "width", target: "清河路", value: 4 }], /取消/],
+  ]) {
+    steps = proposed;
+    await assert.rejects(
+      assistant(p, {
+        text,
+        compat: true,
+        limit: 1,
+        last: [p.items[2].id],
+        draft: () => previews++,
+      }),
+      pattern,
+    );
+  }
+  assert.equal(previews, 0);
+});
+test("模型分批执行可以使用新名称，提前结束时不提供半份可应用草稿", async (t) => {
+  const p = fixture();
+  let n = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    n++;
+    if (n === 3) return reply({ content: "已完成" });
+    const step =
+      n === 1
+        ? { op: "name", target: "清河路", value: "北街" }
+        : { op: "width", target: "last", value: 10 };
+    return reply({
+      tool_calls: [
+        {
+          id: "call" + n,
+          function: {
+            name: "viaflow",
+            arguments: JSON.stringify({ steps: [step] }),
+          },
+        },
+      ],
+    });
+  });
+  const text = "清河路改名为北街，北街线宽为10";
+  const partial = await assistant(p, { text, limit: 1 });
+  assert(!partial.task);
+  assert.match(partial.answer, /不完整/);
+  n = 0;
+  const full = await assistant(p, { text });
+  assert.equal(full.task.project.items[0].name, "北街");
+  assert.equal(full.task.project.items[0].width, 10);
+});
+test("总时限超时与手动停止分开提示", async () => {
+  await assert.rejects(
+    exchange(
+      defaults.free,
+      {},
+      "",
+      AbortSignal.abort(new DOMException("deadline", "TimeoutError")),
+    ),
+    /任务超时/,
+  );
+  await assert.rejects(
+    exchange(defaults.free, {}, "", AbortSignal.abort()),
+    /取消/,
+  );
+});
+test("原生模型只声称完成时，限定一次纠正，不能把回复当结果", async (t) => {
+  const p = fixture();
+  let n = 0;
+  t.mock.method(globalThis, "fetch", async () =>
+    ++n === 1
+      ? reply({ content: "提高后应是 660，确认是否继续？" })
+      : reply({
+          tool_calls: [
+            {
+              id: "ok",
+              function: {
+                name: "viaflow",
+                arguments: JSON.stringify({
+                  steps: [
+                    {
+                      op: "volume",
+                      target: "selected",
+                      value: 10,
+                      mode: "percent",
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+  );
+  const r = await assistant(p, {
+    text: "把选中道路的交通量提高10%",
+    selection: [p.items[0].id],
+    limit: 2,
+  });
+  assert.equal(r.calls, 2);
+  assert.equal(r.task.project.items[0].volume, 660);
+  assert.equal(p.items[0].volume, 600);
+});
+test("Flash 识图只解开明确的 json_object 标记，保留严格的几何校验", () => {
+  const area = { x: 0, y: 0, w: 512, h: 512 };
+  const data = {
+    type: "json_object",
+    items: [
+      {
+        kind: "road",
+        points: [
+          [0, 0.5],
+          [1, 0.5],
+        ],
+        confidence: 0.95,
+      },
+    ],
+  };
+  const result = reviewable(data, area);
+  assert.equal(result.drafts[0].points[1].x, 512);
+  assert.throws(() => reviewable({ ...data, type: "script" }, area));
+  assert.throws(() => reviewable({ ...data, extra: true }, area));
+  assert.throws(() =>
+    reviewable(
+      {
+        ...data,
+        items: [
+          {
+            ...data.items[0],
+            points: [
+              [2, 2],
+              [10, 12],
+            ],
+          },
+        ],
+      },
+      area,
+    ),
+  );
+  assert.throws(() =>
+    reviewable({ ...data, items: [{ ...data.items[0], volume: 100 }] }, area),
+  );
+  assert.equal(
+    body(defaults.deepseek, { area, png: "data:image/png;base64,AA" })
+      .max_tokens,
+    3500,
+  );
+});
+test("取消或缺少参数的修改不应触发查找并改变选区，保留真实澄清", async (t) => {
+  const p = fixture();
+  let message = {
+    content: JSON.stringify({ steps: [{ op: "find", target: "all" }] }),
+  };
+  t.mock.method(globalThis, "fetch", async () => reply(message));
+  await assert.rejects(assistant(p, { text: "不要删除清河路" }), /原选区/);
+  await assert.rejects(assistant(p, { text: "设置线宽" }), /像素/);
+  message = { content: "是否要操作全部道路，还是只改选中部分？" };
+  const r = await assistant(p, { text: "道路改成红色" });
+  assert.equal(r.calls, 1);
+  assert(!r.task);
+  assert.equal(r.answer, message.content);
 });

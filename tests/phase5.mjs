@@ -218,6 +218,11 @@ try {
   assert.equal(last.body.messages[1].images[0], png.split(",")[1]);
   assert(!JSON.stringify(last.body).includes(original.items[0].id));
   assert(await btn("预览添加 3 项").isDisabled());
+  await click("对比原图");
+  assert(await page.getByAltText("识别前原图").isVisible());
+  assert.equal(await map.count(), 0);
+  await click("返回识别结果");
+  assert(await map.isVisible());
   await shot("vision-review");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });

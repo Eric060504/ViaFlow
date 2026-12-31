@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { readFile } from "node:fs/promises";
 import { unpack } from "../packages/project/files.ts";
+import { unzipSync, strFromU8 } from "fflate";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "msedge" });
 const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
@@ -20,12 +21,16 @@ const screenshot = async (n) => {
   await page.waitForTimeout(170);
   await page.screenshot({ path: "docs/previews/agent-" + n + ".png" });
 };
-const save = async () => {
+const save = async (original = false) => {
   const [d] = await Promise.all([
     page.waitForEvent("download"),
     page.keyboard.press("Control+s"),
   ]);
-  return unpack(await readFile(await d.path()));
+  const bytes = await readFile(await d.path());
+  // Reopening normally generates a new project ID. Compare the actual saved payload.
+  return original
+    ? JSON.parse(strFromU8(unzipSync(bytes)["project.json"]))
+    : unpack(bytes);
 };
 page.on("pageerror", (e) => errors.push(e.message));
 let held,
@@ -43,8 +48,9 @@ try {
     const data = r.request().postDataJSON();
     requests.push(data);
     if (hold) await new Promise((res) => (held = res));
-    const message =
-      data.messages.at(-1).role === "tool"
+    const message = !data.tools
+      ? { content: "从录入数据看，横路1的饱和度为 0.17。" }
+      : data.messages.at(-1).role === "tool"
         ? { content: "已核对工具结果。" }
         : {
             tool_calls: [
@@ -119,6 +125,24 @@ try {
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
   );
   await page.setViewportSize({ width: 1440, height: 860 });
+  const beforeQuestion = await save(true);
+  await say("横路1的饱和度为什么是这个值？");
+  await page.getByText("允许模型只读解读路网？").waitFor();
+  assert.equal(requests.length, 2);
+  await click("授权本次任务");
+  await page.getByText(/模型解读 · 供核对/).waitFor();
+  assert.equal(requests.length, 3);
+  assert(!requests[2].tools);
+  assert(!JSON.stringify(requests[2]).includes("更醒目"));
+  assert(JSON.stringify(requests[2]).includes("路口1-1"));
+  assert.deepEqual(await save(true), beforeQuestion);
+  await page.getByLabel("执行方式").selectOption("只读问答");
+  await say("把横路1交通量改成999");
+  await page.getByText("允许模型只读解读路网？").waitFor();
+  await click("返回修改");
+  await field.fill("");
+  await page.getByLabel("执行方式").selectOption("自动");
+  assert.deepEqual(await save(true), beforeQuestion);
   hold = true;
   await say("请再试着润色一下");
   await click("授权本次任务");
@@ -145,10 +169,16 @@ try {
   await btn("测试并保存").waitFor();
   await click("返回画布");
   await click("收起助手");
-  await page.keyboard.press("Control+k");
-  await page.locator(".agent-panel").waitFor();
-  await page.keyboard.press("Escape");
-  await page.locator(".agent-closed").waitFor();
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.press("Control+k");
+    await page.locator(".agent-panel").waitFor();
+    assert(
+      await field.evaluate((e) => document.activeElement === e),
+      "Ctrl+K must focus input when panel opens",
+    );
+    await page.keyboard.press("Escape");
+    await page.locator(".agent-closed").waitFor();
+  }
   assert.equal(errors.length, 0, errors.join());
   console.log(
     "PASS Agent: home task, draft isolation, 19 objects, reference +10%, approval, native tools, undo, stop, mobile",

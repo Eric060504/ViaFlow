@@ -16,6 +16,7 @@ const attributes: Record<string, Step["op"]> = {
   流量: "volume",
   交通量: "volume",
   车道数: "lanes",
+  车道总数: "lanes",
   车道: "lanes",
   单车道能力: "capacity",
   容量: "capacity",
@@ -49,7 +50,7 @@ function targetOf(p: Project, prefix: string, inherited: boolean) {
   )
     return "last";
   const spatial = t.match(
-    /^(?:最)?([东西南北左右上下])(?:边|侧|端|方)?(?:那条|的|第一条)?(?:路|道路|路段)$/,
+    /^(?:最)?([东西南北左右上下])(?:边|侧|端|方)?(?:那条|的|第一条)?(?:路|道路|路段|道)$/,
   );
   if (spatial)
     return ["east", "west", "south", "north", "west", "east", "north", "south"][
@@ -71,6 +72,10 @@ export function localPlan(p: Project, text: string): Step[] {
     .replace(/\n+/g, "，")
     .replace(/\s+/g, "")
     .replace(/[。！!]+$/, "")
+    .replace(
+      /((?:交通量|流量)清零)[，,](?:表示|即)(?:实测|确实)?(?:没有车|无车)$/,
+      "$1",
+    )
     .replace(
       /[，,]?(?:其他|其余)(?:的|道路|路段|对象|路)?(?:不要动|不要改|别动|不变|保持不变)$/,
       "",
@@ -175,10 +180,13 @@ export function localPlan(p: Project, text: string): Step[] {
       out.push(
         m[1] === "论文" ? { op: "paper" } : { op: "palette", value: m[1] },
       );
-    } else if ((m = s.match(/^(显示|隐藏|关闭|打开)图例$/))) {
+    } else if (
+      (m = s.match(/^(显示|隐藏|关闭|打开|关掉)图例$/)) ||
+      (m = s.match(/^(?:把|将)?图例(?:先)?(显示|隐藏|关闭|打开|关掉)$/))
+    ) {
       out.push({
         op: "legend",
-        value: /隐藏|关闭/.test(m[1]) ? "隐藏" : "显示",
+        value: /隐藏|关闭|关掉/.test(m[1]) ? "隐藏" : "显示",
       });
     } else if (
       (m = s.match(
@@ -202,6 +210,15 @@ export function localPlan(p: Project, text: string): Step[] {
     ) {
       out.push({ op: "opacity", value: m[1] ? +m[2] : 100 - Number(m[2]) });
     } else if (
+      (m = s.match(
+        /^(?:把|将)?底图(?:保留|留|设为|调到)(\d+(?:\.\d+)?)[%％]的?(不?)透明度$/,
+      ))
+    ) {
+      out.push({ op: "opacity", value: m[2] ? +m[1] : 100 - Number(m[1]) });
+    } else if (
+      /^(?:能不能|可以)?把(?:所有)?(?:没有填过|没填|未填|缺少)(?:交通量|流量)的(?:道路|路段|路)(?:都)?选出来(?:吗)?[？?]?$/.test(
+        s,
+      ) ||
       (m = s.match(
         /^(?:找出|查找|选中|选择|定位)(所有)?(?:还)?(未填|没有填写|没填|缺少|缺失|数据不完整|数据缺失|无法计算)(交通量|流量|V\/C)?的?(?:道路|路段)$/i,
       ))
@@ -235,9 +252,29 @@ export function localPlan(p: Project, text: string): Step[] {
         m[2],
       )
     ) {
+      const op = m[1] === "复制" ? "copy" : m[1] === "删除" ? "delete" : "find";
+      const name = m[2];
+      const strip = op === "find" && !p.items.some((i) => i.name === name);
       out.push({
-        op: m[1] === "复制" ? "copy" : m[1] === "删除" ? "delete" : "find",
-        target: target(m[2]),
+        op,
+        target: target(strip ? name.replace(/^一下(?=.)/, "") : name),
+      });
+    } else if ((m = s.match(/^(.+?)(?:交通量|流量)清零$/))) {
+      out.push({ op: "volume", target: target(m[1]), value: 0 });
+    } else if (
+      (m = s.match(
+        /^(.+?)(?:要有|设为|改成|设置为)([一二两三四五六七八九十]|\d+)条?车道$/,
+      ))
+    ) {
+      out.push({ op: "lanes", target: target(m[1]), value: integer(m[2]) });
+    } else if ((m = s.match(/^(.+?)用(\d+(?:\.\d+)?)(?:像素|px)宽的线$/i))) {
+      out.push({ op: "width", target: target(m[1]), value: Number(m[2]) });
+    } else if ((m = s.match(/^(.+?)每小时(多|少)(?:算|计)(\d+)辆车?$/))) {
+      out.push({
+        op: "volume",
+        target: target(m[1]),
+        mode: "add",
+        value: (m[2] === "多" ? 1 : -1) * Number(m[3]),
       });
     } else if (
       (m = s.match(
@@ -268,7 +305,7 @@ export function localPlan(p: Project, text: string): Step[] {
       });
     } else if (
       (m = s.match(
-        /^(.*?)(道路宽度|线宽|宽度|笔画粗细|交通量|流量|单车道能力|车道数|车道|容量|通行能力)(?:统一|都)?(提高|增加|加|减少|降低|减|调整为|设置为|设为|改成|改到|改为|调到|调为|为|变为|设成)?([+-]?\d+(?:\.\d+)?)(%|％|像素|px|条|辆\/小时|veh\/h)?$/i,
+        /^(.*?)(道路宽度|线宽|宽度|笔画粗细|交通量|流量|单车道能力|车道总数|车道数|车道|容量|通行能力)(?:统一|都)?(提高|增加|加|减少|降低|减|调整为|设置为|设为|改成|改到|改为|调到|调为|为|变为|设成)?([+-]?\d+(?:\.\d+)?)(%|％|像素|px|条|辆\/小时|veh\/h)?$/i,
       ))
     ) {
       const op = attributes[m[2]],

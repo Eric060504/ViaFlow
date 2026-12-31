@@ -15,11 +15,15 @@ export type Draft = {
   points: Pt[];
   confidence: number | null;
   reviewed: boolean;
+  requireReview?: boolean;
 };
 
 export function pending(d: Draft) {
   return (
-    !d.reviewed && (d.confidence === null || d.confidence < reviewThreshold)
+    !d.reviewed &&
+    (d.requireReview === true ||
+      d.confidence === null ||
+      d.confidence < reviewThreshold)
   );
 }
 export function confidenceLabel(c: number | null) {
@@ -105,13 +109,19 @@ export function addDrafts(p: Project, layerId: string, drafts: Draft[]) {
 
 // Isolate malformed objects. Never infer units or reinterpret pixel coordinates.
 export function reviewable(data: unknown, area: Area) {
-  recordOnly(data, ["items"]);
+  // Flash sometimes echoes the response_format marker beside items.
+  recordOnly(data, ["items", "type"]);
+  if ("type" in data && data.type !== "json_object")
+    throw Error("识别结果包装字段无效");
   if (
     !Array.isArray(data.items) ||
     !data.items.length ||
     data.items.length > 40
   )
-    return { drafts: recognize(data, area), issues: [] as string[] };
+    return {
+      drafts: recognize({ items: data.items }, area),
+      issues: [] as string[],
+    };
   const drafts: Draft[] = [],
     issues: string[] = [];
   data.items.forEach((raw, index) => {

@@ -149,62 +149,73 @@ export function VisionMap({
       )}
       {objects.map(({ d, j, badge }) => {
         const color = pending(d) ? "#bd5300" : "#205bea";
+        const quiet = drafts.length > 8 && j !== current;
         return (
           <g
             key={j}
             stroke={color}
             strokeWidth={r * 0.42}
             fill="white"
-            opacity={j === current ? 1 : 0.76}
+            opacity={quiet ? 0.62 : j === current ? 1 : 0.76}
           >
             <path
               d={path(d.points)}
               stroke="white"
-              strokeWidth={r * 1.5}
+              strokeWidth={r * (quiet ? 0.9 : 1.5)}
+              pointerEvents="none"
               fill="none"
             />
             <path
               data-index={j}
               d={path(d.points)}
-              strokeWidth={r}
+              strokeWidth={r * (quiet ? 0.55 : 1)}
               fill="none"
             />
-            {d.points.map((q, k) => (
-              <circle
-                data-index={j}
-                data-node={k}
-                key={k}
-                cx={q.x}
-                cy={q.y}
-                r={r * (j === current ? 1.25 : 1)}
-              />
-            ))}
-            <g transform={"translate(" + badge.x + " " + badge.y + ")"}>
-              <circle
-                data-index={j}
-                r={r * 1.9}
-                fill={color}
-                stroke="white"
-                strokeWidth={r * 0.22}
-              />
-              <text
-                textAnchor="middle"
-                dy=".34em"
-                fontSize={r * 2.35}
-                fill="white"
-                stroke="none"
-                pointerEvents="none"
-              >
-                {j + 1}
-              </text>
-            </g>
+            {(!quiet || d.kind === "junction") &&
+              d.points.map((q, k) => (
+                <circle
+                  data-index={j}
+                  data-node={k}
+                  key={k}
+                  cx={q.x}
+                  cy={q.y}
+                  r={r * (j === current ? 1.25 : 1)}
+                />
+              ))}
+            {!quiet && (
+              <g transform={"translate(" + badge.x + " " + badge.y + ")"}>
+                <circle
+                  data-index={j}
+                  r={r * 1.9}
+                  fill={color}
+                  stroke="white"
+                  strokeWidth={r * 0.22}
+                />
+                <text
+                  textAnchor="middle"
+                  dy=".34em"
+                  fontSize={r * 2.35}
+                  fill="white"
+                  stroke="none"
+                  pointerEvents="none"
+                >
+                  {j + 1}
+                </text>
+              </g>
+            )}
           </g>
         );
       })}
     </svg>
   );
 }
-export function ReviewList({ drafts, current, choose, update }: Props) {
+export function ReviewList({
+  drafts,
+  current,
+  choose,
+  update,
+  traced,
+}: Props & { traced?: boolean }) {
   const d = drafts[current];
   const count = drafts.filter(pending).length;
   function change(next: Draft) {
@@ -215,9 +226,17 @@ export function ReviewList({ drafts, current, choose, update }: Props) {
       <b>
         识别 {drafts.length} 项 · {count} 项待复核
       </b>
-      <small>
-        模型估计，非实测。低于 {reviewThreshold * 100}% 或无置信度须逐项确认。
-      </small>
+      {traced ? (
+        <small>
+          按道路填色描线，可能断开或误连。交叉处不自动设路口，原有路口如有保留须重新核对。请逐项确认或移除。
+        </small>
+      ) : (
+        <small>
+          置信度由模型自报，高分也可能错位或多画。请对照原图检查道路和路口，低于{" "}
+          {reviewThreshold * 100}% 或未评分须逐项确认。
+          {drafts.some((a) => a.requireReview) && "社区模型的路口须逐个确认。"}
+        </small>
+      )}
       <div className="model-items">
         {drafts.map((a, j) => (
           <button
@@ -229,7 +248,7 @@ export function ReviewList({ drafts, current, choose, update }: Props) {
               {j + 1}　{a.name}
             </span>
             <small className={pending(a) ? "uncertain" : ""}>
-              {confidenceLabel(a.confidence)}{" "}
+              {!traced && confidenceLabel(a.confidence)}{" "}
               {pending(a) ? "待复核" : a.reviewed ? "已复核" : ""}
             </small>
           </button>

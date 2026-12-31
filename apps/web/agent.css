@@ -386,6 +386,32 @@ button.agent-send:not(:disabled):hover {
 .agent-log .agent-reply {
   white-space: pre-wrap;
 }
+.network-results {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.network-results b {
+  display: block;
+  padding: 9px 12px;
+  background: var(--page);
+}
+.agent-reply .network-results button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  text-align: left;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  padding: 9px 12px;
+  gap: 3px 8px;
+}
+.network-results small {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gray);
+}
 .studio.with-agent:has(.model-dialog[open]) .agent-panel {
   visibility: hidden;
 }

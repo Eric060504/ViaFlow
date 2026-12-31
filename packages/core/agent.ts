@@ -262,15 +262,40 @@ export function execute(
   last: string[],
   steps: Step[],
   layerId = base.layers[0].id,
+  expected?: Step[],
 ): Task {
   check(steps.length > 0 && steps.length <= 24, "每次请安排 1–24 步");
   let p = base,
     refs = last;
   const notes: string[] = [],
     changes = new Set<string>();
-  for (const raw of steps) {
+  for (const [index, raw] of steps.entries()) {
     const s = parseStep(raw),
       { op, value: v } = s;
+    // Compare each model step in the intermediate project. Names, copies and
+    // "last" can change within one batch. Never substitute local actions.
+    const intent = expected?.[index];
+    if (
+      intent &&
+      op === intent.op &&
+      typeof intent.value === "number" &&
+      (v !== intent.value || s.mode !== intent.mode)
+    ) {
+      const mode = intent.mode ? "mode=" + intent.mode : "省略 mode";
+      throw Error(
+        `第 ${index + 1} 步 ${op} 数值或增减方式不符。按指令应使用 value=${intent.value}，${mode}`,
+      );
+    }
+    if (
+      expected &&
+      (!intent ||
+        op !== intent.op ||
+        v !== intent.value ||
+        s.mode !== intent.mode ||
+        s.rows !== intent.rows ||
+        s.cols !== intent.cols)
+    )
+      throw Error("模型操作、顺序或数值与明确指令不符，请核对原需求");
     const changed = (items: Item[]) => {
       refs = items.map((i) => i.id);
       refs.forEach((id) => changes.add(id));
@@ -369,6 +394,14 @@ export function execute(
       );
     } else {
       const list = targets(p, s, selection, refs);
+      if (intent?.target && intent.target !== s.target) {
+        const requested = targets(p, intent, selection, refs);
+        if (
+          requested.length !== list.length ||
+          requested.some((item, i) => item.id !== list[i].id)
+        )
+          throw Error("模型选择的对象与指定范围不符");
+      }
       refs = list.map((i) => i.id);
       if (op === "find" || op === "inspect") {
         notes.push(describe(p, list));

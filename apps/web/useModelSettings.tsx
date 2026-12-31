@@ -38,6 +38,7 @@ export function useModelSettings(
   const key = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [notice, notify] = useState("");
+  const [testImage, includeImage] = useState(false);
   const [settings, expand] = useState(false);
   const { slot, profiles, saved, preferred } = session ?? {
     profiles: defaults,
@@ -139,17 +140,23 @@ export function useModelSettings(
           ctx.fillRect(153, 0, 14, 200);
           const controller = new AbortController();
           running.current = controller;
-          notify("正在测试文字、多轮工具和合成底图…");
+          notify(
+            testImage
+              ? "正在测试文字、多轮工具和合成底图…"
+              : "正在测试文字和多轮工具…",
+          );
           message = await probe(
             profile,
             value,
-            c.toDataURL(),
+            testImage ? c.toDataURL() : undefined,
             controller.signal,
           );
           controller.signal.throwIfAborted();
         }
         const storedProfile =
-          tested && slot !== "free" ? { ...profile, vision: true } : profile;
+          tested && testImage && slot !== "free"
+            ? { ...profile, vision: true }
+            : profile;
         const result = await remember(slot, storedProfile, value);
         setSession({
           ...session!,
@@ -199,8 +206,8 @@ export function useModelSettings(
       {free ? (
         <>
           <small>
-            Kilo 提供免费试用，文字由 Lightning、图片由 Particle-1
-            处理，可能记录输入，无需密钥，有频率限制。请勿发送个人或保密信息。
+            免费试用默认由 Kilo 提供，文字用 Lightning，图片用
+            Particle-1。可单独选择社区视觉模型。无需密钥，服务可能记录输入并限流，请勿发送个人或保密信息。
           </small>
           {preferred !== slot && (
             <button onClick={() => saveSettings()}>设为默认模型</button>
@@ -279,9 +286,21 @@ export function useModelSettings(
       )}
       <details className="agent-test">
         <summary>测试连接与能力</summary>
+        <label>
+          <input
+            type="checkbox"
+            checked={testImage}
+            onChange={(e) => includeImage(e.target.checked)}
+          />
+          额外测试合成路口图
+        </label>
         <small>
-          发送 3 次内置测试，包括合成路口图。
-          {free ? "免费试用，图片由 Particle-1 处理。" : "服务可能按用量计费。"}
+          发送 {testImage ? 3 : 2} 次内置测试。
+          {free
+            ? testImage
+              ? "免费试用，图片由 Particle-1 处理。"
+              : "免费试用。"
+            : "服务可能按用量计费。"}
           全部通过后设为默认。
         </small>
         <button type="button" onClick={() => saveSettings(false, true)}>
