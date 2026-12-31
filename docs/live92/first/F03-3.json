@@ -1,0 +1,36 @@
+{
+  "id": "F03-3",
+  "index": 27,
+  "text": "它的路段详情",
+  "rules": "R++",
+  "expected": [
+    [
+      "+",
+      2,
+      1,
+      0
+    ]
+  ],
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "按绘制顺序 · 1 段"
+    ],
+    "objects": [
+      {
+        "name": "北门支路〔100,0 → 100,100〕",
+        "basis": "正向 2 / 反向 1 车道，转出禁令 0 项",
+        "value": "双向"
+      }
+    ]
+  },
+  "started": "2026-12-31T12:57:25.320Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "对象北门支路〔100,0 → 100,100〕\n证据：正向 2 / 反向 1 车道，转出禁令 0 项\n下一步：确认车道设计是否满足交通量需求, 数据中无 traffic_volume 字段, 仅有 '双向' 属性",
+  "answer": "对象北门支路〔100,0 → 100,100〕\n证据：正向 2 / 反向 1 车道，转出禁令 0 项\n下一步：确认车道设计是否满足交通量需求, 数据中无 traffic_volume 字段, 仅有 '双向' 属性",
+  "ended": "2026-12-31T12:57:31.310Z"
+}

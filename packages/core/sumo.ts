@@ -71,13 +71,34 @@ export const roadsOf = (p: Project) =>
   groupLayers(p).flatMap(({ layer, items }) =>
     layer.hidden ? [] : items.filter((i) => i.kind === "road" && !i.hidden),
   );
+import { meetings } from "./links.ts";
+import { graph } from "./topology.ts";
+export const explicit = (p: Project) =>
+  !!(
+    p.topology.roads.length ||
+    p.topology.crossings.length ||
+    p.topology.bans.length
+  );
+export function canvasRoads(p: Project) {
+  const g = graph(p);
+  return roadsOf(p).flatMap((r) =>
+    g
+      .filter((x) => x.road === r)
+      .map((s) => ({
+        ...r,
+        points: s.points,
+        segment: s,
+        direction: explicit(p) ? s.direction : r.direction,
+      })),
+  );
+}
 export type RoadSpec = {
   direction: Exclude<Item["direction"], undefined | "none">;
   speed: number;
 };
 export function roadDefaults(p: Project) {
   const speed = new Map(p.sumo?.links.map((l) => [l.itemId, l.speed]));
-  return roadsOf(p).map((i) => ({
+  return canvasRoads(p).map((i) => ({
     direction:
       i.direction === "reverse" || i.direction === "bidirectional"
         ? i.direction
@@ -113,13 +134,55 @@ export function generate(
   checkSettings(settings);
   if (!Number.isFinite(meters) || meters <= 0)
     throw Error("请先标定每画布像素对应的米数");
-  const roads = roadsOf(p);
+  const roads = canvasRoads(p),
+    strict = explicit(p);
+  if (strict && p.topology.crossings.some((c) => c.kind === "pending"))
+    throw Error("存在暂不连接的待确认交点");
+  if (strict && p.topology.meters && meters !== p.topology.meters)
+    throw Error("标定与路网不一致");
+  if (strict) {
+    const visible = roadsOf(p);
+    for (const [i, a] of visible.entries())
+      for (const b of visible.slice(i + 1)) {
+        if (
+          p.topology.crossings.some(
+            (c) =>
+              [c.a, c.b].includes(a.id) &&
+              [c.a, c.b].includes(b.id) &&
+              c.kind === "over",
+          )
+        )
+          continue;
+        const hits = meetings(a, b).filter((x) => x.gap < 1e-7);
+        if (!hits.length) continue;
+        const nodesAt = (id: string, point: Pt) =>
+          roads
+            .filter((r) => r.id === id)
+            .flatMap((r) => [
+              ...(dist(r.points[0], point) < 1e-7 ? [r.segment.from] : []),
+              ...(dist(r.points.at(-1)!, point) < 1e-7 ? [r.segment.to] : []),
+            ]);
+        if (
+          hits.some(
+            (h) =>
+              !nodesAt(a.id, h.point).some((n) =>
+                nodesAt(b.id, h.point).includes(n),
+              ),
+          )
+        )
+          throw Error(
+            a.name + " 与 " + b.name + " 存在未确认交点，请明确连接或跨越",
+          );
+      }
+  }
+  const identities = new Map<string, { node: string; id: string }>();
+  const segmentsByEdge = new Map<string, string>();
   if (!roads.length || roads.length > 500 || specs.length !== roads.length)
     throw Error("请选择含 1–500 条可见道路的画布");
   const nodes = new Map<string, { id: string; pos: Pt }>(),
     edges: Edge[] = [];
-  function node(pos: Pt) {
-    const key = xy(pos);
+  function node(pos: Pt, ref: string) {
+    const key = strict ? ref : xy(pos);
     if (!nodes.has(key)) nodes.set(key, { id: "N" + nodes.size, pos });
     return nodes.get(key)!.id;
   }
@@ -129,7 +192,25 @@ export function generate(
   });
   roads.forEach((road, k) => {
     const { speed, direction } = specs[k],
-      { lanes, points } = road;
+      { points, segment } = road;
+    const lanes = strict
+      ? direction === "reverse"
+        ? segment.reverse
+        : segment.forward
+      : road.lanes;
+    if (
+      strict &&
+      (segment.direction === "none" ||
+        direction !== segment.direction ||
+        road.smooth)
+    )
+      throw Error(road.name + " 请确认路段方向并使用折线");
+    if (
+      strict &&
+      direction === "bidirectional" &&
+      (!segment.reverse || segment.reverse > 12)
+    )
+      throw Error(road.name + " 请核对反向车道");
     if (road.recognition)
       throw Error(road.name + " 来自模型，请用实测道路替代或隐藏");
     if (
@@ -145,12 +226,19 @@ export function generate(
     )
       throw Error(road.name + " 存在自环或过短线段，请拆分或检查标定");
     function add(pts: Pt[], suffix: string) {
+      const reverse = pts !== points,
+        ref = reverse ? segment.to : segment.from,
+        dest = reverse ? segment.from : segment.to;
+      const edgeId = "E" + (k + 1) + suffix;
+      segmentsByEdge.set(edgeId, segment.id);
+      identities.set(edgeId, { node: dest, id: segment.id });
       edges.push({
         id: "E" + (k + 1) + suffix,
         itemId: road.id,
-        from: node(pts[0]),
-        to: node(pts.at(-1)!),
-        lanes: lanes!,
+        ...(strict ? { segmentId: segment.id } : {}),
+        from: node(pts[0], ref),
+        to: node(pts.at(-1)!, dest),
+        lanes: strict && reverse ? segment.reverse! : lanes!,
         shape: pts.map((a) => xy(coord(a))).join(" "),
         speed: +(speed / 3.6).toFixed(5),
       });
@@ -160,8 +248,9 @@ export function generate(
       add(points.slice().reverse(), direction === "bidirectional" ? "r" : "");
   });
   if (
+    !strict &&
     new Set([...nodes.values()].map((n) => xy(coord(n.pos)))).size !==
-    nodes.size
+      nodes.size
   )
     throw Error("标定后节点过近");
   const signals: Record<string, Signal> = {},
@@ -169,6 +258,19 @@ export function generate(
     pairs = new Set<string>();
   function connect(a: Edge, i: number, b: Edge, j: number, move?: string) {
     if (a.to !== b.from || a.from === b.to) throw Error("连接方向不匹配");
+    const source = identities.get(a.id)!;
+    if (
+      strict &&
+      p.topology.bans.some(
+        (x) =>
+          x.node === source.node &&
+          x.in === source.id &&
+          x.out === segmentsByEdge.get(b.id),
+      )
+    ) {
+      if (move) throw Error("信号方案与路网禁转冲突，请复核");
+      return;
+    }
     if (conns.length >= 20000) throw Error("连接超过 2 万条，请拆分路网");
     pairs.add(a.id + " " + b.id);
     conns.push(
@@ -189,7 +291,15 @@ export function generate(
     if (marker.hidden || p.layers.find((l) => l.id === marker.layerId)?.hidden)
       continue;
     const center = marker.points[0],
-      n = nodes.get(xy(center))?.id;
+      matches = [...nodes.values()].filter((x) => xy(x.pos) === xy(center)),
+      n = matches.length === 1 ? matches[0].id : undefined;
+    if (
+      strict &&
+      plan.arms.some(
+        (arm) => roads.filter((r) => r.id === arm.roadId).length > 1,
+      )
+    )
+      throw Error(marker.name + " 方案关联多段道路，请先明确进口");
     if (marker.recognition)
       throw Error(marker.name + " 来自模型，请先用实测路口替代");
     if (!n || signals[n])

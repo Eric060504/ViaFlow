@@ -1,3 +1,5 @@
+import { meetings } from "../core/links";
+import { segments } from "../core/topology";
 import { memo } from "react";
 import { groupLayers } from "../core/drawing";
 import {
@@ -137,9 +139,22 @@ export const Scene = memo(function Scene({
                 ))}
               </g>
             ))}
-            {roads.map((i) => (
-              <Direction key={i.id} i={i} p={p} />
-            ))}
+            {roads.map((i) => {
+              const ss = segments(p, i);
+              if (ss.every((x) => x.direction === "none"))
+                return <Direction key={i.id} i={i} p={p} />;
+              return ss.map((v, j) => (
+                <Direction
+                  key={v.id}
+                  i={{
+                    ...i,
+                    points: i.points.slice(ss[j - 1]?.end ?? 0, v.end + 1),
+                    direction: v.direction,
+                  }}
+                  p={p}
+                />
+              ));
+            })}
             {show.map((i) => {
               const { x, y } = anchor(i),
                 r = ratio(i, p),
@@ -203,6 +218,51 @@ export const Scene = memo(function Scene({
                 </g>
               );
             })}
+          </g>
+        );
+      })}
+      {p.topology.crossings.map(({ a, b, kind }, i) => {
+        const visible = groups.flatMap((g) => g.items.filter((r) => !r.hidden));
+        const r = visible.find((x) => x.id === a),
+          other = visible.find((x) => x.id === b);
+        if (!r || !other) return null;
+        const hit = meetings(r, other)[0];
+        if (!hit) return null;
+        const { x, y } = hit.point;
+        if (kind === "pending")
+          return (
+            <circle
+              key={i}
+              cx={x}
+              cy={y}
+              r={10 * s}
+              fill="none"
+              stroke="#d97706"
+              strokeWidth={2 * s}
+              strokeDasharray="4 3"
+            />
+          );
+        const j = Math.min(r.points.length - 2, Math.floor(hit.a)),
+          start = r.points[j],
+          end = r.points[j + 1];
+        const angle =
+          (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
+        const w = thickness(r, p),
+          len = thickness(other, p) / 2 + 5 * s;
+        return (
+          <g
+            key={i}
+            transform={"translate(" + x + " " + y + ") rotate(" + angle + ")"}
+          >
+            {["white", roadColor(r, p)].map((color, k) => (
+              <line
+                key={k}
+                x1={hit.a === 0 ? 0 : -len}
+                x2={hit.a === r.points.length - 1 ? 0 : len}
+                stroke={color}
+                strokeWidth={w + (k ? 0 : 6 * s)}
+              />
+            ))}
           </g>
         );
       })}

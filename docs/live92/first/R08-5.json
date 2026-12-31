@@ -1,0 +1,23 @@
+{
+  "id": "R08-5",
+  "index": 68,
+  "text": "从北门能开车到西门吗",
+  "rules": "FFF",
+  "expected": "逆行",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "已知不可达 · 主路〔0,100 → 100,100〕逆行"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T12:59:38.232Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "证据不足。missing north门拓扑、方案连接。",
+  "answer": "证据不足。missing north门拓扑、方案连接。",
+  "ended": "2026-12-31T12:59:39.110Z"
+}

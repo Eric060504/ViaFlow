@@ -1,0 +1,27 @@
+{
+  "id": "R10-1",
+  "index": 82,
+  "text": "从西门能开车到南门吗",
+  "rules": "+++",
+  "ban": [
+    2,
+    1
+  ],
+  "expected": "直行",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "可达 · 主路〔0,100 → 100,100〕 → 直行 主路〔100,100 → 200,100〕"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T13:00:13.647Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "不满足，证据不足。缺少西门到南门的连通路径。",
+  "answer": "不满足，证据不足。缺少西门到南门的连通路径。",
+  "ended": "2026-12-31T13:00:15.137Z"
+}

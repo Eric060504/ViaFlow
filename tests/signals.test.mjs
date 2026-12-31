@@ -39,7 +39,7 @@ test("0.2 ZIP 和草稿升级不污染原始数据，0.3 必须显式声明方�
   assert.throws(() => unpack(data(4)));
   assert.equal(
     JSON.parse(strFromU8(unzipSync(pack(p))["manifest.json"])).version,
-    3,
+    4,
   );
   assert.deepEqual({ ...unpack(pack(p)), id: p.id }, p);
 });

@@ -1,0 +1,20 @@
+{
+  "id": "R09-5",
+  "index": 77,
+  "text": "从北门能开车到西门吗",
+  "rules": "RRR",
+  "expected": "逆行",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "已知不可达 · 北门支路〔100,0 → 100,100〕逆行"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T12:59:59.939Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 503,
+  "retry": null,
+  "error": "模型服务暂时不可用（503）。可稍后重试或自行切换模型，图片没有转发",
+  "ended": "2026-12-31T13:00:00.455Z"
+}

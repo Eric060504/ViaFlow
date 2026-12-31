@@ -1,0 +1,23 @@
+{
+  "id": "R05-5",
+  "index": 41,
+  "text": "从北门能开车到西门吗",
+  "rules": "+R+",
+  "expected": "右转",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "可达 · 北门支路〔100,0 → 100,100〕 → 右转 主路〔100,100 → 0,100〕"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T12:58:04.832Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "证据：可达 北门支路 主路\n结论：不能\n原因：路网被截断，从北门支路无法进入主路。需要核对：北门支路出口处的连通性。",
+  "answer": "证据：可达 北门支路 主路\n结论：不能\n原因：路网被截断，从北门支路无法进入主路。需要核对：北门支路出口处的连通性。",
+  "ended": "2026-12-31T12:58:06.702Z"
+}

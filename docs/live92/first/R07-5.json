@@ -1,0 +1,23 @@
+{
+  "id": "R07-5",
+  "index": 59,
+  "text": "从北门能开车到西门吗",
+  "rules": "++R",
+  "expected": "逆行",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "已知不可达 · 北门支路〔100,0 → 100,100〕逆行"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T12:58:59.403Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "从北门不能开车到西门。\n证据：北门支路〔100,0 → 100,100〕已确认逆行不可达。",
+  "answer": "从北门不能开车到西门。\n证据：北门支路〔100,0 → 100,100〕已确认逆行不可达。",
+  "ended": "2026-12-31T12:59:00.798Z"
+}

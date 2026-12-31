@@ -1,6 +1,7 @@
 import { validatePlans, type Plan } from "./signals.ts";
 import { validateSheet, type Sheet } from "./sheet.ts";
 import { validateSource, type Source } from "./sumo.ts";
+import { checkTopology, emptyTopology, type Topology } from "./topology.ts";
 export const reviewThreshold = 0.8;
 export type Pt = { x: number; y: number };
 export type Kind = "road" | "label" | "junction";
@@ -36,6 +37,7 @@ export const palettes = {
 };
 export const labels = ["名称", "交通量", "V/C", "隐藏"] as const;
 export type Project = {
+  topology: Topology;
   id: string;
   name: string;
   w: number;
@@ -69,6 +71,7 @@ export function blank(name = "未命名项目"): Project {
     layers: [baseLayer()],
     items: [],
     plans: [],
+    topology: emptyTopology(),
     capacity: 1800,
     limits: [0.6, 0.8, 1, 1.2],
     palette: "清晰",
@@ -162,6 +165,7 @@ export function upgrade(p: Project, version?: number) {
       layers: [baseLayer()],
       items: p.items.map((i) => ({ ...i, layerId: "default" })),
     };
+  if (p && p.topology === undefined) p = { ...p, topology: emptyTopology() };
   return p && p.plans === undefined ? { ...p, plans: [] } : p;
 }
 export function validate(p: Project) {
@@ -222,6 +226,11 @@ export function validate(p: Project) {
       !["road", "label", "junction"].includes(i.kind) ||
       !i.id ||
       typeof i.id !== "string" ||
+      !i.id.trim() ||
+      (i.direction !== undefined &&
+        !["none", "forward", "reverse", "bidirectional"].includes(
+          i.direction,
+        )) ||
       ids.has(i.id) ||
       typeof i.name !== "string" ||
       !pos(i.width) ||
@@ -253,6 +262,7 @@ export function validate(p: Project) {
     }
     ids.add(i.id);
   }
+  checkTopology(p);
   validatePlans(p);
   if (p.sheet !== undefined) validateSheet(p.sheet);
   if (p.sumo !== undefined) validateSource(p);

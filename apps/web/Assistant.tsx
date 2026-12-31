@@ -49,6 +49,7 @@ type Entry = {
   refs?: string[];
   rows?: ReviewRow[];
 };
+import { askMap } from "../../packages/core/questions";
 export type Thread = {
   entries: Entry[];
   refs: string[];
@@ -274,8 +275,23 @@ export function Assistant(props: AIProps) {
     change("");
     try {
       let report;
-      if (questionOnly || networkQuestion(text)) {
-        report = reviewNetwork(p, text, selection, memory.refs);
+      const local = askMap(p, text, selection, memory.refs, questionOnly);
+      if (local && local.project !== p) {
+        finish(
+          {
+            project: local.project,
+            refs: local.refs,
+            steps: [],
+            changes: local.refs,
+            notes: local.parts.map((x) => x.text),
+          },
+          text,
+          true,
+        );
+        return;
+      }
+      if (local || questionOnly || networkQuestion(text)) {
+        report = local ?? reviewNetwork(p, text, selection, memory.refs);
         memory.refs = report.refs;
         memory.previousAttribute = undefined;
         for (const part of report.parts)
@@ -421,6 +437,7 @@ export function Assistant(props: AIProps) {
         mode === "仅本机" ? "检查当前路网" : "建议优先核对哪里？",
         selected.length ? "检查选中的对象" : "哪些道路缺数据？",
         "哪条路的饱和度最高？",
+        "路网诊断",
       ]
     : ["画一个三横四纵的路网", "新建十字路口", "绘制二横二纵，应用论文风格"];
   const visible = help && !focus;
@@ -526,9 +543,9 @@ export function Assistant(props: AIProps) {
                   {e.rows ? (
                     <div className="network-results">
                       <b>{e.text.split("\n")[0]}</b>
-                      {e.rows.map((row) => (
+                      {e.rows.map((row, rowIndex) => (
                         <button
-                          key={row.id}
+                          key={rowIndex}
                           title={"定位" + row.name}
                           disabled={!p.items.some((i) => i.id === row.id)}
                           onClick={() => select([row.id])}
@@ -728,7 +745,7 @@ export function Assistant(props: AIProps) {
                 <section className="task-box">
                   <b>
                     {original ? "查看原图" : "预览修改"} ·{" "}
-                    {draft.task.steps.length} 步
+                    {draft.task.steps.length || 1} 步
                   </b>
                   {draft.task.notes.map((t, j) => (
                     <div key={j}>
@@ -770,7 +787,13 @@ export function Assistant(props: AIProps) {
               {p.items.length > 0 && (
                 <button
                   disabled={busy || !!draft || !!pending}
-                  onClick={() => submit("检查当前路网")}
+                  onClick={() =>
+                    submit(
+                      p.topology.roads.length || p.topology.crossings.length
+                        ? "路网诊断"
+                        : "检查当前路网",
+                    )
+                  }
                 >
                   <ScanLine />
                   检查路网

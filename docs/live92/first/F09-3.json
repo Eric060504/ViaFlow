@@ -1,0 +1,36 @@
+{
+  "id": "F09-3",
+  "index": 81,
+  "text": "它的路段详情",
+  "rules": "RRR",
+  "expected": [
+    [
+      "R",
+      2,
+      1,
+      0
+    ]
+  ],
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "按绘制顺序 · 1 段"
+    ],
+    "objects": [
+      {
+        "name": "北门支路〔100,0 → 100,100〕",
+        "basis": "正向 2 / 反向 1 车道，转出禁令 0 项",
+        "value": "反向"
+      }
+    ]
+  },
+  "started": "2026-12-31T13:00:11.079Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "车道划分：正向2条，反向1条。转出禁令：无。 direction：反向。 evidence：按绘制顺序 · 1 段。",
+  "answer": "车道划分：正向2条，反向1条。转出禁令：无。 direction：反向。 evidence：按绘制顺序 · 1 段。",
+  "ended": "2026-12-31T13:00:12.531Z"
+}

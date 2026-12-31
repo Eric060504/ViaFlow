@@ -1,0 +1,23 @@
+{
+  "id": "R03-3",
+  "index": 21,
+  "text": "从南门能开车到西门吗",
+  "rules": "R++",
+  "expected": "直行",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "可达 · 主路〔200,100 → 100,100〕 → 直行 主路〔100,100 → 0,100〕"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T12:57:10.184Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "数据不足。无路口和交叉口信息，无法判断可达性。需要添加路口或道路对象。",
+  "answer": "数据不足。无路口和交叉口信息，无法判断可达性。需要添加路口或道路对象。",
+  "ended": "2026-12-31T12:57:11.160Z"
+}

@@ -67,6 +67,7 @@ function Field({
     </label>
   );
 }
+import { Connections } from "./Connections";
 export function Inspector({
   p,
   preview,
@@ -300,6 +301,7 @@ export function Inspector({
                   饱和度 V/C <b>{ratio(i, p)?.toFixed(2) ?? "无数据"}</b>
                 </div>
               )}
+              <Connections p={p} r={i} preview={preview} />
               <label>
                 方向箭头
                 <select

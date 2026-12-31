@@ -25,6 +25,8 @@ import {
   generate,
   roadDefaults,
   roadsOf,
+  canvasRoads,
+  explicit,
   type RoadSpec,
   type Settings,
 } from "../../packages/core/sumo";
@@ -102,10 +104,12 @@ export function SumoWorkspace({
     p.sumo && !source ? "原件解析失败，请核对原始 ZIP" : "",
   );
   const [meter, scale] = useState(
-    p.sumo &&
-      roadsOf(p).every((i) => p.sumo!.links.some((l) => l.itemId === i.id))
-      ? String(p.sumo.meters)
-      : "",
+    p.topology.meters
+      ? String(p.topology.meters)
+      : p.sumo &&
+          roadsOf(p).every((i) => p.sumo!.links.some((l) => l.itemId === i.id))
+        ? String(p.sumo.meters)
+        : "",
   );
   const [specs, setSpecs] = useState(() => roadDefaults(p)),
     [routes, route] = useState("");
@@ -133,7 +137,7 @@ export function SumoWorkspace({
   useEffect(() => {
     if (error) alert.current?.scrollIntoView({ block: "nearest" });
   }, [error]);
-  const roads = useMemo(() => roadsOf(p), [p]);
+  const roads = useMemo(() => canvasRoads(p), [p]);
   const draft = useMemo(
     () =>
       source
@@ -454,7 +458,7 @@ export function SumoWorkspace({
                       />
                     );
                     return (
-                      <g key={r.id} onClick={() => select(k)}>
+                      <g key={k} onClick={() => select(k)}>
                         <title>{r.name}</title>
                         <path
                           d={path(pts)}
@@ -711,11 +715,19 @@ export function SumoWorkspace({
                 <h3>可见道路 · 每方向车道与限速 km/h</h3>
                 <div className="sumo-list">
                   {roads.map((r, k) => (
-                    <div key={r.id} className={focus === k ? "on" : ""}>
+                    <div key={k} className={focus === k ? "on" : ""}>
                       <button onClick={() => select(k)} title={r.name}>
-                        E{k + 1} {r.name} · {r.lanes ?? "?"} 车道
+                        E{k + 1} {r.name} ·{" "}
+                        {explicit(p)
+                          ? [
+                              r.segment.forward ?? "—",
+                              r.segment.reverse ?? "—",
+                            ].join("/")
+                          : (r.lanes ?? "?")}{" "}
+                        车道
                       </button>
                       <select
+                        disabled={explicit(p)}
                         aria-label={r.name + "方向"}
                         value={specs[k].direction}
                         onChange={(e) =>
@@ -738,7 +750,10 @@ export function SumoWorkspace({
                   ))}
                 </div>
                 <p>
-                  未标方向暂按正向，新路默认 50 km/h。双向反程在编号后加
+                  {explicit(p)
+                    ? "按已确认路段与禁转生成，缺项请返回道路属性补齐。"
+                    : "旧版任务假设：重合端点相连，未标方向暂按正向，请核实。"}
+                  新路默认 50 km/h。双向反程在编号后加
                   r。无方案节点按同编号车道连接，排除掉头。
                 </p>
                 <label>

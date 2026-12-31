@@ -981,3 +981,27 @@ details > *:not(summary) {
     bottom: 8px;
   }
 }
+.links form,
+.links section {
+  display: grid;
+  gap: 9px;
+}
+.links button {
+  font-size: 12px;
+  white-space: normal;
+  height: auto;
+  padding: 7px;
+  background: var(--hover);
+}
+.links small {
+  display: block;
+  line-height: 1.55;
+  color: var(--gray);
+}
+.links [role="alert"] {
+  color: #ad352b;
+}
+.links label select,
+.links label input:not([type="checkbox"]) {
+  width: 155px;
+}

@@ -1,0 +1,23 @@
+{
+  "id": "R01-5",
+  "index": 5,
+  "text": "从北门能开车到西门吗",
+  "rules": "+++",
+  "expected": "右转",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "可达 · 北门支路〔100,0 → 100,100〕 → 右转 主路〔100,100 → 0,100〕"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T12:56:17.395Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "证据不足：缺少从主路[100,100 → 0,100]到西门的转向或通行关系。",
+  "answer": "证据不足：缺少从主路[100,100 → 0,100]到西门的转向或通行关系。",
+  "ended": "2026-12-31T12:56:18.560Z"
+}

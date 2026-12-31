@@ -6,7 +6,7 @@ import {
   uid,
   type Project,
 } from "../core/model.ts";
-const manifest = { format: "viaflow", version: 3 };
+const manifest = { format: "viaflow", version: 4 };
 export function pack(p: Project) {
   return zipSync(
     {
@@ -17,6 +17,13 @@ export function pack(p: Project) {
   );
 }
 export function unpack(data: Uint8Array, name: string): Project {
+  try {
+    return decode(data, name);
+  } catch (e) {
+    throw Error("无法打开工程，请检查文件格式及内容 · " + (e as Error).message);
+  }
+}
+function decode(data: Uint8Array, name: string): Project {
   if (data[0] !== 80)
     return migrate(JSON.parse(strFromU8(data).replace(/^\uFEFF/, "")), name);
   let total = 0;
@@ -30,10 +37,12 @@ export function unpack(data: Uint8Array, name: string): Project {
   });
   const read = (n: string) => JSON.parse(strFromU8(entries[n]));
   const m = read("manifest.json");
-  if (m.format !== manifest.format || ![1, 2, 3].includes(m.version))
+  if (m.format !== manifest.format || ![1, 2, 3, 4].includes(m.version))
     throw Error("不支持的工程版本");
   const project = { ...read("project.json"), id: uid() };
-  return validate(m.version < 3 ? upgrade(project, m.version) : project);
+  if (m.version === 3 && (!project.layers || !project.plans))
+    throw Error("旧工程缺少图层或方案");
+  return validate(m.version < 4 ? upgrade(project, m.version) : project);
 }
 export function loadImage(src: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {

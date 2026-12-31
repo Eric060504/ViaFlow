@@ -1,0 +1,23 @@
+{
+  "id": "R05-6",
+  "index": 42,
+  "text": "从北门能开车到南门吗",
+  "rules": "+R+",
+  "expected": "逆行",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "已知不可达 · 主路〔100,100 → 200,100〕逆行"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T12:58:07.804Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "从北门开车到南门否。\n\n证据：\n主路〔100,100 → 200,100〕逆行。\n\n缺什么：南北连通路径。",
+  "answer": "从北门开车到南门否。\n\n证据：\n主路〔100,100 → 200,100〕逆行。\n\n缺什么：南北连通路径。",
+  "ended": "2026-12-31T12:58:09.173Z"
+}

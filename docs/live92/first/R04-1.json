@@ -1,0 +1,23 @@
+{
+  "id": "R04-1",
+  "index": 28,
+  "text": "从西门能开车到南门吗",
+  "rules": "+F+",
+  "expected": "直行",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "可达 · 主路〔0,100 → 100,100〕 → 直行 主路〔100,100 → 200,100〕"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T12:57:32.419Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "无法到达，缺少南门的车路。 bisogno: south门入口或分流设计。",
+  "answer": "无法到达，缺少南门的车路。 bisogno: south门入口或分流设计。",
+  "ended": "2026-12-31T12:57:33.508Z"
+}

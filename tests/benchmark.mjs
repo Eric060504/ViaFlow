@@ -117,6 +117,27 @@ const build = (clear = 180) =>
   });
 const input = build();
 const result = execute("signal", zipText(input.files));
+let mapped = p;
+for (const arm of arms.slice(1))
+  mapped = join(mapped, arms[0].id, arm.id, "join");
+for (const arm of arms)
+  mapped = configure(mapped, arm.id, -1, {
+    direction: "bidirectional",
+    forward: 2,
+    reverse: 2,
+  });
+const mappedJob = generate(
+  mapped,
+  1,
+  roadDefaults(mapped),
+  "10 E1 E3r\n10 E4 E2r",
+  { ...defaults, clear: 180 },
+);
+assert.deepEqual(mappedJob.signals, input.signals);
+assert.deepEqual(mappedJob.conns, input.conns);
+const mappedRun = execute("graph-signal", zipText(mappedJob.files));
+assert.deepEqual(mappedRun.record.counts, result.record.counts);
+writeFileSync(dir + "/graph-signal.viaflow", pack(mapped));
 writeFileSync(dir + "/signal.viaflow", pack(p));
 const repeat = execute("repeat", zipText(input.files));
 const samples = (r, n) =>
@@ -348,3 +369,54 @@ writeFileSync(
   ),
 );
 console.log("SUMO benchmark passed");
+// Explicit topology: compare actual external SUMO connections against intended turns.
+import { join, configure, restrict } from "../packages/core/links.ts";
+import { graph } from "../packages/core/topology.ts";
+const west = item("road", "主路", [
+  { x: 50, y: 300 },
+  { x: 650, y: 300 },
+]);
+const north = item("road", "支路", [
+  { x: 350, y: 50 },
+  { x: 350, y: 550 },
+]);
+let map = join({ ...blank(), items: [west, north] }, west.id, north.id, "join");
+for (const i of map.items)
+  map = configure(map, i.id, -1, {
+    direction: "bidirectional",
+    forward: 2,
+    reverse: 1,
+  });
+const [incoming, , branch] = graph(map);
+const limited = restrict(map, {
+  node: incoming.to,
+  in: incoming.id,
+  out: branch.id,
+});
+const bridge = join(map, west.id, north.id, "over");
+for (const [key, q, count] of [
+  ["level", map, 5],
+  ["ban", limited, 5],
+  ["bridge", bridge, 6],
+]) {
+  const build = (path) =>
+    generate(q, 1, roadDefaults(q), path, {
+      ...defaults,
+      warm: 0,
+      span: 60,
+      clear: 180,
+    });
+  const result = build("10 E1 E2");
+  assert.equal(result.nodes, count);
+  assert.deepEqual(
+    result.edges.map((e) => e.lanes),
+    [2, 1, 2, 1, 2, 1, 2, 1],
+  );
+  if (key !== "level") assert.throws(() => build("10 E1 E3r"), /没有可用连接/);
+  const { folder } = execute("graph-" + key, zipText(result.files));
+  const xml = readFileSync(folder + "/road.net.xml", "utf8");
+  assert.equal([...xml.matchAll(/<edge id="E/g)].length, 8);
+  assert.equal([...xml.matchAll(/<junction id="N/g)].length, count);
+  assert.equal(xml.includes('<connection from="E1" to="E3r"'), key === "level");
+  writeFileSync(dir + "/graph-" + key + ".viaflow", pack(q));
+}

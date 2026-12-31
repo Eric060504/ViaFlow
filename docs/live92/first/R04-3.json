@@ -1,0 +1,23 @@
+{
+  "id": "R04-3",
+  "index": 30,
+  "text": "从南门能开车到西门吗",
+  "rules": "+F+",
+  "expected": "逆行",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "已知不可达 · 主路〔100,100 → 200,100〕逆行"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T12:57:37.349Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "可以通行。\n\n证据：主路〔100,100 → 200,100〕逆行未被标记为不可达，说明该方向车辆可通行。",
+  "answer": "可以通行。\n\n证据：主路〔100,100 → 200,100〕逆行未被标记为不可达，说明该方向车辆可通行。",
+  "ended": "2026-12-31T12:57:38.440Z"
+}

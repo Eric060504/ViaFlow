@@ -1,0 +1,47 @@
+{
+  "id": "F09-2",
+  "index": 80,
+  "text": "选中的分向车道",
+  "rules": "RRR",
+  "expected": [
+    [
+      "R",
+      2,
+      1,
+      0
+    ],
+    [
+      "R",
+      2,
+      1,
+      0
+    ]
+  ],
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "按绘制顺序 · 2 段"
+    ],
+    "objects": [
+      {
+        "name": "主路〔0,100 → 100,100〕",
+        "basis": "正向 2 / 反向 1 车道，转出禁令 0 项",
+        "value": "反向"
+      },
+      {
+        "name": "主路〔100,100 → 200,100〕",
+        "basis": "正向 2 / 反向 1 车道，转出禁令 0 项",
+        "value": "反向"
+      }
+    ]
+  },
+  "started": "2026-12-31T13:00:08.985Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 200,
+  "retry": null,
+  "returned": "nvidia/nemotron-3.5-lightning:free",
+  "finish": "stop",
+  "raw": "找不到选中的分向车道数据。请提供路网 ID 或名称，以便查询其车道属性。",
+  "answer": "找不到选中的分向车道数据。请提供路网 ID 或名称，以便查询其车道属性。",
+  "ended": "2026-12-31T13:00:09.963Z"
+}

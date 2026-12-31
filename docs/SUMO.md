@@ -71,3 +71,9 @@ python viaflow_sumo.py ViaFlow-job.zip
 - 运行 npm run benchmark 后，直接打开 dist/benchmark/arterial-result.zip，再载入 coordinated-result.zip。默认种子 42。其余种子在文件名前缀末尾增加 -101、-202、-303。复评数据在 coordination.json。
 - 在页面重做时分别打开 arterial.viaflow 和 coordinated.viaflow，选择「从画布生成」。标尺 2 米/像素，所有道路限速 36 km/h，预热 0、评价 300、清空 600、步长 1 秒、种子 42。两行输入为 `12 E1 E2 E3 E4 E5` 和 `12 E5r E4r E3r E2r E1r`。两次都核对、勾选、运行并下载。比较全程到达车辆时须计入清空尾段，详见[实测](VERIFICATION.md)。
 - 当前没有远程实验、强化学习或交通冲突指标。
+
+## 0.9.2 显式路网
+
+画布含路段设置、禁转或跨越记录时，按可见道路及各路段的绘制顺序编号，任务记录额外保存 segmentId。正反方向分别使用 forward、reverse 车道数，反向单行仍使用 E 编号，双向的反向加 r。节点按明确端点 ID 建立。信号标记必须唯一落在已建节点上。原方案引用一条多段道路、禁转与相位冲突、缺少方向或分向车道、平滑曲线、未确认的交点、存在 pending 或标尺不符时停止生成。无信号节点仍按相同索引接续，不生成任意车道变换。生成不自动发车，仍需填写路径并核对输入。导入原件模式独立。
+
+无显式路网记录的画布保留旧任务模式，界面列出重合端点、方向和限速假设，需用户核对后才能运行。其假设不写回路网，不用于问答。显式示例可打开 dist/benchmark/graph-level.viaflow、graph-ban.viaflow、graph-bridge.viaflow，标尺 1，路径填 10 E1 E2。试填 10 E1 E3r 时仅平交允许通行。

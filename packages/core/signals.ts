@@ -240,7 +240,33 @@ export function removeItems(p: Project, ids: Set<string>) {
         p.items.find((i) => i.id === owner.junctionId)?.name +
         "」渠化中解除道路关联",
     );
-  const next = { ...p, items: p.items.filter((i) => !ids.has(i.id)), plans };
+  const removed = new Set(
+    p.topology.roads
+      .filter((r) => ids.has(r.roadId))
+      .flatMap((r) => r.segments.map((s) => s.id)),
+  );
+  const roads = p.topology.roads.filter((r) => !ids.has(r.roadId));
+  const nodes = new Set(
+    roads.flatMap((r) => r.segments.flatMap((s) => [s.from, s.to])),
+  );
+  const topology = {
+    ...p.topology,
+    roads,
+    bans: p.topology.bans.filter(
+      (b) => !removed.has(b.in) && !removed.has(b.out),
+    ),
+    crossings: p.topology.crossings.filter(
+      (c) => !ids.has(c.a) && !ids.has(c.b),
+    ),
+  };
+  if (topology.labels)
+    topology.labels = topology.labels.filter((l) => nodes.has(l.node));
+  const next = {
+    ...p,
+    topology,
+    items: p.items.filter((i) => !ids.has(i.id)),
+    plans,
+  };
   if (p.sumo)
     next.sumo = {
       ...p.sumo,

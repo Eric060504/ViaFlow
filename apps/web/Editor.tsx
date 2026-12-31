@@ -1,5 +1,8 @@
 import { useMemo, memo } from "react";
 import { flushSync } from "react-dom";
+import { scope } from "../../packages/core/routes";
+import { sharedMove } from "../../packages/core/links";
+import { checkTopology } from "../../packages/core/topology";
 import { Layers, SnapPanel, type Preview } from "./DrawingPanels";
 import {
   editable,
@@ -211,6 +214,12 @@ export default function Editor({
   }
   function commit(next: Project, base = p) {
     if (next === base) return;
+    try {
+      checkTopology(next);
+    } catch {
+      say("操作会破坏路网引用，请先合并或解除连接");
+      return;
+    }
     before.current = [...before.current.slice(-79), base];
     after.current = [];
     update(next);
@@ -226,10 +235,31 @@ export default function Editor({
   }
   function patch(v: Partial<Item>) {
     if (selected.length !== 1) return;
-    commit({
+    const r = selected[0];
+    const next = {
       ...p,
-      items: p.items.map((i) => (selected[0] === i ? { ...i, ...v } : i)),
-    });
+      items: p.items.map((i) => (r === i ? { ...i, ...v } : i)),
+    };
+    if (v.points && p.topology.roads.some((row) => row.roadId === r.id)) {
+      const points = v.points;
+      const at = r.points.findIndex((pt, i) => pt !== points[i]);
+      const delta = points.length - r.points.length;
+      const topology = structuredClone(p.topology);
+      const ss = topology.roads.find((row) => row.roadId === r.id)!.segments;
+      if (
+        at < 1 ||
+        Math.abs(delta) !== 1 ||
+        (delta < 0 && ss.some((s) => s.end === at))
+      ) {
+        say("请先合并或解除交通节点");
+        return;
+      }
+      for (const s of ss) if (s.end >= at) s.end += delta;
+      next.topology = topology;
+      preview(next, "调整控制点", "保留分段、通行规则及断面属性", [r.id]);
+      return;
+    }
+    commit(next);
   }
   function remove() {
     if (!selected.length) return;
@@ -515,7 +545,20 @@ export default function Editor({
             }
           : i,
       );
-      commit({ ...d.base, items }, d.base);
+      try {
+        const result = sharedMove(d.base, items);
+        if (result.ids.length)
+          preview(
+            result.project,
+            "移动共用节点",
+            result.ids.length +
+              " 条道路同步移动，流量和方案引用保持原值，请核对路口标记",
+            result.ids,
+          );
+        else commit(result.project, d.base);
+      } catch (e) {
+        say((e as Error).message);
+      }
     }
   }
   async function output(kind: string, p = current.current) {
@@ -849,6 +892,27 @@ export default function Editor({
           <Scene
             p={review?.project ?? (!focus && help ? candidate : undefined) ?? p}
           />
+          {!focus && (review || candidate || selected.length === 1) && (
+            <g pointerEvents="none">
+              {scope(review?.project ?? candidate ?? p)
+                .filter((s) => review || candidate || picked.has(s.road.id))
+                .map((s) => (
+                  <g key={s.id}>
+                    {[s.points[0], s.points.at(-1)!].map((pt, i) => (
+                      <circle
+                        key={i}
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={4 * u}
+                        stroke="white"
+                        strokeWidth={1.5 * u}
+                        fill="#127a80"
+                      />
+                    ))}
+                  </g>
+                ))}
+            </g>
+          )}
           {!review && !focus && (
             <>
               {snap &&

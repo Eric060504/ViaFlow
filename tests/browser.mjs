@@ -103,7 +103,7 @@ try {
   await vol.fill("1500");
   await vol.press("Enter");
   assert.match(await $(".ratio").innerText(), /0.83/);
-  await $("summary").click();
+  await page.getByText("外观与容量", { exact: true }).click();
   await page.getByLabel("单车道容量").fill("1200");
   await key("Enter");
   assert.match(await $(".ratio").innerText(), /1.25/);

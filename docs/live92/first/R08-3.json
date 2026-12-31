@@ -1,0 +1,20 @@
+{
+  "id": "R08-3",
+  "index": 66,
+  "text": "从南门能开车到西门吗",
+  "rules": "FFF",
+  "expected": "逆行",
+  "evidence": {
+    "scope": "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+    "evidence": [
+      "已知不可达 · 主路〔100,100 → 200,100〕逆行"
+    ],
+    "objects": []
+  },
+  "started": "2026-12-31T12:59:33.828Z",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "http": 503,
+  "retry": null,
+  "error": "模型服务暂时不可用（503）。可稍后重试或自行切换模型，图片没有转发",
+  "ended": "2026-12-31T12:59:34.439Z"
+}
