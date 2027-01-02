@@ -31,25 +31,65 @@ export function askMap(
     (byDirection ||
       /通行方向|分向车道|哪些路段|单行.*影响|路段详情|禁转情况/.test(text));
   if (!match && !edit && !check && !info) return;
+  let trip: { origin: string; destination: string; status: string } | undefined;
+  let source = "按问题指定的道路";
   function answer(
     text: string,
     refs: string[] = [],
     rows?: ReviewRow[],
     project = p,
   ) {
+    // Keep the published evidence format reproducible for both 0.9.2 reports.
+    const evidence = () => ({
+      scope: "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
+      evidence: [text.slice(0, 1800)],
+      objects:
+        rows
+          ?.slice(0, 80)
+          .map(({ name, basis, value }) => ({ name, basis, value })) ?? [],
+    });
+    const checks = trip
+      ? trip.status === "资料不足"
+        ? [
+            "先核对起终点名称和可见范围，资料不足时无法判定能否通行。",
+            "检查沿途道路的方向和交点是否已经确认。",
+          ]
+        : trip.status === "可达"
+          ? [
+              "按行驶顺序核对沿途方向和转向标志。",
+              "本机按路段数查找路径，比较行程时间还需要速度和延误数据。",
+            ]
+          : [
+              "在「连接与通行」中核对阻断处的分段方向。",
+              "按驶入、驶出顺序核对转向禁令，反向通行需单独查询。",
+              "检查两条道路在交点处是否共享节点，图面相交不能证明连通。",
+            ]
+      : check && rows?.length
+        ? [
+            "先定位警告项，结合现场情况逐项复核。",
+            "核对断面记录，未填的交通量不能按零处理。",
+          ]
+        : rows?.length
+          ? [
+              "正向沿绘制顺序，反向与绘制顺序相反。请按路段核对车道数。",
+              "转出禁令按驶入段统计，具体禁止转向可在「连接与通行」中核对。",
+              "判断实际通行能力还需核对断面数据，不能只看车道数。",
+            ]
+          : [];
     return {
       project,
       refs,
       parts: [{ text, refs, rows }],
-      summary: () =>
+      summary: () => JSON.stringify(evidence()),
+      reviewSummary: () =>
         JSON.stringify({
-          scope: "本机已确认的通行关系，仅解释以下结果，禁止推算路径",
-          evidence: [text.slice(0, 1800)],
-          objects:
-            rows
-              ?.slice(0, 80)
-              .map(({ name, basis, value }) => ({ name, basis, value })) ?? [],
+          ...evidence(),
+          scope: trip ? "本次起终点的本机查询结果" : source,
+          trip,
+          truncated: text.length > 1800 || (rows?.length ?? 0) > 80,
+          checks,
         }),
+      canReview: checks.length > 0,
     };
   }
   if (match) {
@@ -63,6 +103,7 @@ export function askMap(
       return ns[0]?.node ?? "";
     };
     const result = route(p, resolve(match[1]), resolve(match[2]));
+    trip = { origin: match[1], destination: match[2], status: result.status };
     return answer(
       result.text +
         (result.text.includes("起终点尚未确认")
@@ -93,9 +134,12 @@ export function askMap(
     !targets.length &&
     !/最[东西南北]/.test(text) &&
     !(/检查.*路网|路网诊断/.test(text) && !/选中|选区/.test(text))
-  )
+  ) {
     targets.push(...list.filter((i) => chosen.includes(i.id)));
+    source = chosen === last ? "上轮引用的道路" : "当前选中的道路";
+  }
   if (!targets.length && /最[东西南北]/.test(text)) {
+    source = "按方位匹配的道路";
     const axis = /最[东西]/.test(text) ? "x" : "y",
       sign = /最[东南]/.test(text) ? -1 : 1;
     const val = (i: (typeof list)[number]) =>
@@ -104,6 +148,14 @@ export function askMap(
     targets.push(...list.filter((i) => val(i) === min));
   }
   const ids = targets.map((i) => i.id);
+  if (
+    !ids.length &&
+    (info || check) &&
+    /选中|选区|上次|上轮|刚才|它们|它的/.test(text)
+  )
+    return answer("没有可核对的引用，请先选中可编辑道路。");
+  if (!ids.length) source = "全部可编辑道路";
+  if (info && /影响/.test(text)) source += "及直接相接路段";
   if (check) {
     const findings = diagnose(p).filter(
       (f) => !ids.length || f.refs.some((r) => ids.includes(r)),

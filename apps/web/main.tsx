@@ -316,7 +316,7 @@ function Home({
                           open(
                             p === data
                               ? p
-                              : { ...p, id: uid(), name: p.name + " · 0.9.2" },
+                              : { ...p, id: uid(), name: p.name + " · 0.9.2.1" },
                           );
                         })
                         .catch(fail)

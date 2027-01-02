@@ -1,14 +1,14 @@
-# 路绘 · ViaFlow 0.9.2
+# 路绘 · ViaFlow 0.9.2.1
 
-下载并双击 [ViaFlow.html](https://github.com/Eric060504/ViaFlow/releases/download/v0.9.2/ViaFlow.html)，打开 [校园示例](https://github.com/Eric060504/ViaFlow/releases/download/v0.9.2/campus.viaflow)，按 Ctrl+K 问「从北门能开车到南门吗」。选中道路可展开「连接与通行」。参阅 [使用与验证](docs/HANDOFF-0.9.2.md)。
+下载并双击 [ViaFlow.html](https://github.com/Eric060504/ViaFlow/releases/download/v0.9.2.1/ViaFlow.html)，打开 [校园示例](https://github.com/Eric060504/ViaFlow/releases/download/v0.9.2.1/campus.viaflow)，按 Ctrl+K 问「从北门能开车到南门吗」。选中道路可展开「连接与通行」。参阅 [使用与验证](docs/HANDOFF-0.9.2.1.md)。
 
 路绘是一款离线交通制图工具。导入底图、描绘道路，输入交通量和车道数后即可查看饱和度分级。选中路口还能编辑车道转向、检查相位冲突并播放一个信号周期。可下载 PNG、SVG，或按工程图框排版后打印为 PDF。
 
-**[下载 0.9.2 单文件](https://github.com/Eric060504/ViaFlow/releases/download/v0.9.2/ViaFlow.html)**，保存后用 Windows 上的 Edge 或 Chrome 打开。单文件包含程序及三个示意项目。无需安装 Node、Python 或 SUMO。离线文件与开发服务器各自维护本机记录。
+**[下载 0.9.2.1 单文件](https://github.com/Eric060504/ViaFlow/releases/download/v0.9.2.1/ViaFlow.html)**，保存后用 Windows 上的 Edge 或 Chrome 打开。单文件包含程序及三个示意项目。无需安装 Node、Python 或 SUMO。离线文件与开发服务器各自维护本机记录。
 
-[交接与复现](docs/HANDOFF-0.9.2.md) · [发布说明](https://github.com/Eric060504/ViaFlow/releases/tag/v0.9.2)
+[交接与复现](docs/HANDOFF-0.9.2.1.md) · [发布说明](https://github.com/Eric060504/ViaFlow/releases/tag/v0.9.2.1)
 
-**在线模型可选。** 内置免费模型在[108 题首测](docs/live92/README.md)中未达到问答目标，曾误读禁转、虚构路段和数值。建议优先查看本机计算结果。可在助手的「自选模型与底图识别」中配置自己的服务，外发前核对摘要与费用。本次没有测试付费模型。
+**在线模型可选。** 路径、路段与拓扑诊断由本机给出结论，授权后模型只选一条核对建议。[新一轮盲测](docs/blind92/README.md)显示建议可能偏题。其他路网问答仍需人工复核。内置免费模型在[108 题首测](docs/live92/README.md)中未达到问答目标，曾误读禁转、虚构路段和数值。建议优先查看本机计算结果。可在助手的「自选模型与底图识别」中配置自己的服务，外发前核对摘要与费用。本次没有测试付费模型。
 
 ![校园通行示例](docs/previews/campus92.png)
 
@@ -68,7 +68,7 @@
 
 ![本机运行双路段样例](docs/previews/sumo-result.png)
 
-1. **启动本机运行**。将 [viaflow_sumo.py](https://github.com/Eric060504/ViaFlow/raw/v0.9.2/viaflow_sumo.py) 与 ViaFlow.html 放在同一文件夹，也可在离线工作区下载脚本。进入该目录执行 `python viaflow_sumo.py`，打开终端显示的本机网址，默认 http://127.0.0.1:8766/ 。停止服务按 Ctrl+C。离线与本机页面分别保存近期项目，跨入口请用 .viaflow。
+1. **启动本机运行**。将 [viaflow_sumo.py](https://github.com/Eric060504/ViaFlow/raw/v0.9.2.1/viaflow_sumo.py) 与 ViaFlow.html 放在同一文件夹，也可在离线工作区下载脚本。进入该目录执行 `python viaflow_sumo.py`，打开终端显示的本机网址，默认 http://127.0.0.1:8766/ 。停止服务按 Ctrl+C。离线与本机页面分别保存近期项目，跨入口请用 .viaflow。
 2. **试跑导入**。在本机页面新建项目，进入 SUMO 工作区，点「试用双路段示例」，也可打开包含 .sumocfg 和引用文件的 ZIP 或目录。核对文件、时间与种子，勾选确认并运行。点「完整工程与记录」保存结果，解压可用 SUMO 打开 scenario.sumocfg。离开工作区前请下载。
 3. **转为可编辑道路**。点「添加到画布」，按 Ctrl+Z 可整体撤销。Ctrl+S 保存原件和绘图。运行「导入工程」使用原件副本，画布编辑仅影响「从画布生成」。
 4. **试跑生成**。在刚导入的示例再次打开工作区，选「从画布生成」。保留自动换算的长度标定，路径填 `5 E2 E1`，即每 5 秒从西向东发一辆车。检查连接，勾选确认后运行。自绘道路需要输入米/画布像素，按端点精确重合连接，默认正向与 50 km/h 需复核。

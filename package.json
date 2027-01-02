@@ -1,13 +1,13 @@
 {
   "name": "viaflow",
-  "version": "0.9.2",
+  "version": "0.9.2+1",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5186 --strictPort",
     "build": "tsc --noEmit && vite build && node apps/desktop/bundle.mjs",
     "test": "node --test tests/*.test.mjs",
-    "e2e": "node tests/browser.mjs && node tests/phase2.mjs && node tests/phase3.mjs && node tests/phase4.mjs && node tests/phase5.mjs && node tests/model-settings.mjs && node tests/phase6.mjs && node tests/phase7.mjs && node tests/phase8.mjs && node tests/phase91.mjs && node tests/phase92.mjs",
+    "e2e": "node tests/browser.mjs && node tests/phase2.mjs && node tests/phase3.mjs && node tests/phase4.mjs && node tests/phase5.mjs && node tests/model-settings.mjs && node tests/phase6.mjs && node tests/phase7.mjs && node tests/phase8.mjs && node tests/phase91.mjs && node tests/phase92.mjs && node tests/map-review.mjs",
     "benchmark": "node tests/benchmark.mjs",
     "history92": "node tests/history92.mjs"
   },

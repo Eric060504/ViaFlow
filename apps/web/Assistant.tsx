@@ -74,6 +74,7 @@ type AIProps = Context & {
   focus: boolean;
 };
 type Pending = {
+  mapReview?: boolean;
   readOnly: boolean;
   text: string;
   base: Project;
@@ -297,6 +298,7 @@ export function Assistant(props: AIProps) {
         for (const part of report.parts)
           add(part.text, false, part.refs, part.rows);
         if (
+          (local && !local.canReview) ||
           mode === "仅本机" ||
           (mode === "自动" &&
             !/建议|如何|为什么|为何|原因|怎么|优化|改善|评价|合理|假如|如果|优先|解释|影响|分析一下.*方案|可行|风险|是否适合|设计.*问题|严重|分析.*结构|注意什么|诊断.*原因/.test(
@@ -347,6 +349,7 @@ export function Assistant(props: AIProps) {
       priceIn("");
       priceOut("");
       authorize({
+        mapReview: !!local,
         readOnly: !!report,
         slot,
         profile,
@@ -354,9 +357,11 @@ export function Assistant(props: AIProps) {
         text,
         base: p,
         selection,
-        summary: report
-          ? report.summary()
-          : context(p, selection, memory.refs, history),
+        summary: local
+          ? local.reviewSummary()
+          : report
+            ? report.summary()
+            : context(p, selection, memory.refs, history),
       });
     } catch (e) {
       problem(e, text);
@@ -411,7 +416,11 @@ export function Assistant(props: AIProps) {
       show();
       add(
         (result.answer
-          ? (q.readOnly ? "模型解读 · 供核对\n" : "模型建议 · ") +
+          ? (q.mapReview && result.calls
+              ? "模型选出的核对建议\n"
+              : q.readOnly
+                ? "模型解读 · 供核对\n"
+                : "模型建议 · ") +
             result.answer +
             "\n"
           : "") +
@@ -593,9 +602,11 @@ export function Assistant(props: AIProps) {
               {pending && (
                 <section className="task-box">
                   <b>
-                    {pending.readOnly
-                      ? "允许模型只读解读路网？"
-                      : "允许本次任务联网？"}
+                    {pending.mapReview
+                      ? "允许模型选择一条核对建议？"
+                      : pending.readOnly
+                        ? "允许模型只读解读路网？"
+                        : "允许本次任务联网？"}
                   </b>
                   <div>{pending.profile.model}</div>
                   <small>{pending.profile.endpoint}</small>
@@ -603,9 +614,11 @@ export function Assistant(props: AIProps) {
                     {pending.slot === "free"
                       ? "免费试用可能记录输入。请勿发送个人或保密资料。"
                       : "服务可能按量计费。"}
-                    {pending.readOnly
-                      ? "只发送本次提问、本机检查结果和最多 80 项道路、路口摘要。不发图片和历史，不开放修改工具。仅请求 1 次。"
-                      : "发送本次指令、最近四条需求、最多 80 项对象摘要和本轮工具反馈，不含图片。"}
+                    {pending.mapReview
+                      ? "只发送本次问题、本机结论、最多 80 项证据和候选建议。仅请求一次，模型不能改写结论或修改画布。"
+                      : pending.readOnly
+                        ? "只发送本次提问、本机检查结果和最多 80 项道路、路口摘要。不发图片和历史，不开放修改工具。仅请求 1 次。"
+                        : "发送本次指令、最近四条需求、最多 80 项对象摘要和本轮工具反馈，不含图片。"}
                   </p>
                   <details>
                     <summary>核对工程摘要与上下文</summary>
